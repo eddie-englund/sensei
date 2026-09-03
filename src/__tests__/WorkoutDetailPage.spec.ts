@@ -373,7 +373,7 @@ describe('workout detail page — skip and unskip', () => {
 })
 
 describe('workout detail page — remove set', () => {
-  it('removes the trailing unlogged set via the sheet', async () => {
+  it('removes the trailing unlogged set from this week only via the sheet', async () => {
     const { wrapper, removeSetSpy } = await mountPage(detailFor(false))
 
     const setButton = wrapper.findAll('button').find((b) => b.text() === 'Set 2')!
@@ -383,7 +383,33 @@ describe('workout detail page — remove set', () => {
     await removeAction.trigger('click')
     await flushPromises()
 
-    expect(removeSetSpy).toHaveBeenCalledWith('exercise-1', 2)
+    const weekOnlyAction = body
+      .findAll('button')
+      .find((b) => b.text() === 'Remove from this week only')!
+    await weekOnlyAction.trigger('click')
+    await flushPromises()
+
+    expect(removeSetSpy).toHaveBeenCalledWith('exercise-1', 2, 'week')
+    expect(wrapper.text()).not.toContain('Set 2')
+  })
+
+  it('removes the trailing unlogged set from this week and all following weeks via the sheet', async () => {
+    const { wrapper, removeSetSpy } = await mountPage(detailFor(false))
+
+    const setButton = wrapper.findAll('button').find((b) => b.text() === 'Set 2')!
+    await setButton.trigger('click')
+
+    const removeAction = body.findAll('button').find((b) => b.text() === 'Remove set')!
+    await removeAction.trigger('click')
+    await flushPromises()
+
+    const mesocycleAction = body
+      .findAll('button')
+      .find((b) => b.text() === 'Remove from this week and all following weeks')!
+    await mesocycleAction.trigger('click')
+    await flushPromises()
+
+    expect(removeSetSpy).toHaveBeenCalledWith('exercise-1', 2, 'mesocycle')
     expect(wrapper.text()).not.toContain('Set 2')
   })
 

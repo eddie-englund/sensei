@@ -193,6 +193,48 @@ export async function mockWorkoutsApi(page: Page) {
   await page.route('**/rest/v1/mesocycle_workout_exercises*', (route) => {
     const url = new URL(route.request().url())
     const select = url.searchParams.get('select') ?? ''
+
+    if (select.includes('mesocycle_workouts')) {
+      // addSet/removeSet's own lookups: the single current-row fetch (filtered
+      // by id) vs. the bulk later-weeks fetch (filtered by position).
+      const rowId = stripFilterPrefix(url.searchParams.get('id'))
+      if (rowId) {
+        const workoutId = rowId.replace(/-ex1$/, '')
+        const workout = WORKOUTS[workoutId]
+        if (!workout) {
+          route.fulfill({ json: null })
+          return
+        }
+        const week = WEEKS[workout.weekId]!
+        route.fulfill({
+          json: {
+            id: rowId,
+            order_index: 0,
+            mesocycle_workouts: {
+              day_number: workout.dayNumber,
+              mesocycle_weeks: { week_number: week.weekNumber, mesocycle_id: MESOCYCLE_ID },
+            },
+          },
+        })
+        return
+      }
+
+      const dayNumber = Number(
+        stripComparatorPrefix(url.searchParams.get('mesocycle_workouts.day_number')),
+      )
+      const minWeekNumber = Number(
+        stripComparatorPrefix(
+          url.searchParams.get('mesocycle_workouts.mesocycle_weeks.week_number'),
+        ),
+      )
+      const matches = Object.values(WORKOUTS)
+        .filter((workout) => workout.dayNumber === dayNumber)
+        .filter((workout) => WEEKS[workout.weekId]!.weekNumber >= minWeekNumber)
+        .map((workout) => ({ id: `${workout.id}-ex1`, target_sets: 1 }))
+      route.fulfill({ json: matches })
+      return
+    }
+
     const workoutId = stripFilterPrefix(url.searchParams.get('mesocycle_workout_id'))
     const workout = workoutId ? WORKOUTS[workoutId] : undefined
 

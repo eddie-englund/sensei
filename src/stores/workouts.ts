@@ -695,35 +695,128 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     return { error }
   }
 
-  async function addSet(mesocycleWorkoutExerciseId: string, currentTargetSets: number) {
-    const targetSets = currentTargetSets + 1
-    const { error } = await supabase
+  // Weeks duplicate the whole workout structure independently — the only link
+  // between "the same exercise slot" across weeks is its position (day_number +
+  // order_index). Shared by addSet/removeSet/swapExercise to find later weeks' rows.
+  async function findMatchingSlotRows(mesocycleWorkoutExerciseId: string) {
+    const { data: current, error: currentError } = await supabase
       .from('mesocycle_workout_exercises')
-      .update({ target_sets: targetSets })
+      .select(
+        `
+        id, order_index,
+        mesocycle_workouts!inner (
+          day_number,
+          mesocycle_weeks!inner ( week_number, mesocycle_id )
+        )
+      `,
+      )
       .eq('id', mesocycleWorkoutExerciseId)
+      .single()
 
-    return { targetSets: error ? null : targetSets, error }
+    if (currentError || !current) {
+      return { rows: null, error: currentError ?? new Error('Exercise not found') }
+    }
+
+    const workout = current.mesocycle_workouts as unknown as Row
+    const week = workout.mesocycle_weeks as unknown as Row
+
+    const { data: laterRows, error: laterError } = await supabase
+      .from('mesocycle_workout_exercises')
+      .select(
+        `
+        id, target_sets,
+        mesocycle_workouts!inner (
+          day_number,
+          mesocycle_weeks!inner ( week_number, mesocycle_id )
+        )
+      `,
+      )
+      .eq('order_index', current.order_index)
+      .eq('mesocycle_workouts.day_number', workout.day_number as number)
+      .eq('mesocycle_workouts.mesocycle_weeks.mesocycle_id', week.mesocycle_id as string)
+      .gte('mesocycle_workouts.mesocycle_weeks.week_number', week.week_number as number)
+
+    if (laterError || !laterRows) {
+      return {
+        rows: null,
+        error: laterError ?? new Error('Could not load following weeks.'),
+      }
+    }
+
+    return { rows: laterRows as unknown as { id: string; target_sets: number }[], error: null }
   }
 
-  async function removeSet(mesocycleWorkoutExerciseId: string, currentTargetSets: number) {
+  async function addSet(mesocycleWorkoutExerciseId: string, currentTargetSets: number) {
+    const { rows, error: rowsError } = await findMatchingSlotRows(mesocycleWorkoutExerciseId)
+    if (rowsError || !rows) return { targetSets: null, error: rowsError }
+
+    const results = await Promise.all(
+      rows.map((row) =>
+        supabase
+          .from('mesocycle_workout_exercises')
+          .update({ target_sets: row.target_sets + 1 })
+          .eq('id', row.id),
+      ),
+    )
+
+    const error = results.find((result) => result.error)?.error ?? null
+    return { targetSets: error ? null : currentTargetSets + 1, error }
+  }
+
+  async function removeSet(
+    mesocycleWorkoutExerciseId: string,
+    currentTargetSets: number,
+    scope: 'week' | 'mesocycle' = 'week',
+  ) {
     if (currentTargetSets <= 1) {
       return { targetSets: null, error: new Error('Cannot remove the only set.') }
     }
 
-    const targetSets = currentTargetSets - 1
-    const { error } = await supabase
-      .from('mesocycle_workout_exercises')
-      .update({ target_sets: targetSets })
-      .eq('id', mesocycleWorkoutExerciseId)
-    if (error) return { targetSets: null, error }
+    if (scope === 'week') {
+      const targetSets = currentTargetSets - 1
+      const { error } = await supabase
+        .from('mesocycle_workout_exercises')
+        .update({ target_sets: targetSets })
+        .eq('id', mesocycleWorkoutExerciseId)
+      if (error) return { targetSets: null, error }
 
-    const { error: deleteError } = await supabase
-      .from('workout_sets')
-      .delete()
-      .eq('mesocycle_workout_exercise_id', mesocycleWorkoutExerciseId)
-      .eq('set_number', currentTargetSets)
+      const { error: deleteError } = await supabase
+        .from('workout_sets')
+        .delete()
+        .eq('mesocycle_workout_exercise_id', mesocycleWorkoutExerciseId)
+        .eq('set_number', currentTargetSets)
 
-    return { targetSets, error: deleteError }
+      return { targetSets, error: deleteError }
+    }
+
+    const { rows, error: rowsError } = await findMatchingSlotRows(mesocycleWorkoutExerciseId)
+    if (rowsError || !rows) return { targetSets: null, error: rowsError }
+
+    const affectedRows = rows.filter((row) => row.target_sets > 1)
+
+    const updateResults = await Promise.all(
+      affectedRows.map((row) =>
+        supabase
+          .from('mesocycle_workout_exercises')
+          .update({ target_sets: row.target_sets - 1 })
+          .eq('id', row.id),
+      ),
+    )
+    const updateError = updateResults.find((result) => result.error)?.error ?? null
+    if (updateError) return { targetSets: null, error: updateError }
+
+    const deleteResults = await Promise.all(
+      affectedRows.map((row) =>
+        supabase
+          .from('workout_sets')
+          .delete()
+          .eq('mesocycle_workout_exercise_id', row.id)
+          .eq('set_number', row.target_sets),
+      ),
+    )
+    const deleteError = deleteResults.find((result) => result.error)?.error ?? null
+
+    return { targetSets: currentTargetSets - 1, error: deleteError }
   }
 
   async function unlogSet(mesocycleWorkoutExerciseId: string, setNumber: number) {

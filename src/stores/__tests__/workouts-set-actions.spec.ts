@@ -6,7 +6,7 @@ type Row = Record<string, unknown>
 
 interface Call {
   table: string
-  op: 'update' | 'upsert' | 'delete'
+  op: 'select' | 'update' | 'upsert' | 'delete'
   payload?: Row
   onConflict?: string
   filters: { column: string; value: unknown }[]
@@ -14,15 +14,22 @@ interface Call {
 
 let calls: Call[] = []
 let failTable: string | null = null
+let currentRow: Row | null = null
+let laterRows: Row[] = []
 
 vi.mock('@/utils/supabase', () => {
   function createChain(table: string) {
     let op: Call['op'] | null = null
     let payload: Row | undefined
     let onConflict: string | undefined
+    let isSingle = false
     const filters: { column: string; value: unknown }[] = []
 
     const chain: Record<string, unknown> = {
+      select: () => {
+        op = op ?? 'select'
+        return chain
+      },
       update: (p: Row) => {
         op = 'update'
         payload = p
@@ -42,11 +49,23 @@ vi.mock('@/utils/supabase', () => {
         filters.push({ column, value })
         return chain
       },
+      gte: (column: string, value: unknown) => {
+        filters.push({ column, value })
+        return chain
+      },
+      single: () => {
+        isSingle = true
+        return chain
+      },
       then: (resolve: (value: { data: unknown; error: Error | null }) => void) => {
         if (op) {
           calls.push({ table, op, payload, onConflict, filters })
-          if (failTable === table) {
+          if (failTable === table && op !== 'select') {
             resolve({ data: null, error: new Error(`${table} failed`) })
+            return
+          }
+          if (op === 'select' && table === 'mesocycle_workout_exercises') {
+            resolve({ data: isSingle ? currentRow : laterRows, error: null })
             return
           }
         }
@@ -63,6 +82,15 @@ beforeEach(() => {
   setActivePinia(createPinia())
   calls = []
   failTable = null
+  currentRow = {
+    id: 'exercise-1',
+    order_index: 2,
+    mesocycle_workouts: {
+      day_number: 1,
+      mesocycle_weeks: { week_number: 2, mesocycle_id: 'meso-1' },
+    },
+  }
+  laterRows = []
 })
 
 describe('unlogSet', () => {
@@ -173,6 +201,90 @@ describe('removeSet', () => {
     expect(error).toBeInstanceOf(Error)
     expect(targetSets).toBeNull()
     expect(calls).toHaveLength(1)
+  })
+
+  it('mesocycle scope decrements every matching-slot row and deletes each trailing set', async () => {
+    laterRows = [
+      { id: 'exercise-1', target_sets: 4 },
+      { id: 'exercise-2', target_sets: 4 },
+    ]
+
+    const workouts = useWorkoutsStore()
+    const { targetSets, error } = await workouts.removeSet('exercise-1', 4, 'mesocycle')
+
+    expect(error).toBeNull()
+    expect(targetSets).toBe(3)
+
+    const updateCalls = calls.filter(
+      (c) => c.op === 'update' && c.table === 'mesocycle_workout_exercises',
+    )
+    expect(updateCalls).toEqual([
+      {
+        table: 'mesocycle_workout_exercises',
+        op: 'update',
+        payload: { target_sets: 3 },
+        onConflict: undefined,
+        filters: [{ column: 'id', value: 'exercise-1' }],
+      },
+      {
+        table: 'mesocycle_workout_exercises',
+        op: 'update',
+        payload: { target_sets: 3 },
+        onConflict: undefined,
+        filters: [{ column: 'id', value: 'exercise-2' }],
+      },
+    ])
+
+    const deleteCalls = calls.filter((c) => c.op === 'delete' && c.table === 'workout_sets')
+    expect(deleteCalls).toEqual([
+      {
+        table: 'workout_sets',
+        op: 'delete',
+        payload: undefined,
+        onConflict: undefined,
+        filters: [
+          { column: 'mesocycle_workout_exercise_id', value: 'exercise-1' },
+          { column: 'set_number', value: 4 },
+        ],
+      },
+      {
+        table: 'workout_sets',
+        op: 'delete',
+        payload: undefined,
+        onConflict: undefined,
+        filters: [
+          { column: 'mesocycle_workout_exercise_id', value: 'exercise-2' },
+          { column: 'set_number', value: 4 },
+        ],
+      },
+    ])
+  })
+
+  it('mesocycle scope skips rows already down to their last set', async () => {
+    laterRows = [
+      { id: 'exercise-1', target_sets: 4 },
+      { id: 'exercise-2', target_sets: 1 },
+    ]
+
+    const workouts = useWorkoutsStore()
+    const { targetSets, error } = await workouts.removeSet('exercise-1', 4, 'mesocycle')
+
+    expect(error).toBeNull()
+    expect(targetSets).toBe(3)
+
+    const updateCalls = calls.filter(
+      (c) => c.op === 'update' && c.table === 'mesocycle_workout_exercises',
+    )
+    expect(updateCalls.map((c) => c.filters)).toEqual([[{ column: 'id', value: 'exercise-1' }]])
+  })
+
+  it('mesocycle scope returns an error when the matching-slot row is not found', async () => {
+    currentRow = null
+    const workouts = useWorkoutsStore()
+    const { targetSets, error } = await workouts.removeSet('exercise-1', 4, 'mesocycle')
+
+    expect(error).toBeInstanceOf(Error)
+    expect(targetSets).toBeNull()
   })
 })
 

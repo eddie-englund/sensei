@@ -13,6 +13,7 @@ import ExerciseHistorySheet from '@/components/ExerciseHistorySheet.vue'
 import ExerciseActionsSheet from '@/components/ExerciseActionsSheet.vue'
 import ExerciseSwapSheet from '@/components/ExerciseSwapSheet.vue'
 import SetActionsSheet from '@/components/SetActionsSheet.vue'
+import RemoveSetScopeSheet from '@/components/RemoveSetScopeSheet.vue'
 import { parseDecimalInput } from '@/utils/number'
 
 const route = useRoute('/workouts/[id]')
@@ -33,6 +34,7 @@ const actionsSheetExercise = ref<ExerciseDetail | null>(null)
 const draft = reactive<Record<string, { weight: string; reps: string }>>({})
 
 const setActionsOpen = ref(false)
+const removeScopeOpen = ref(false)
 const setActionsTarget = ref<{ exercise: ExerciseDetail; setNumber: number } | null>(null)
 const setActionsCurrentSet = computed(
   () =>
@@ -266,12 +268,16 @@ async function onUnskipSet() {
   detail.value.complete = detail.value.exercises.every(isExerciseFullyLogged)
 }
 
-async function onRemoveSet() {
+function onChooseRemove() {
+  removeScopeOpen.value = true
+}
+
+async function onRemoveSet(scope: 'week' | 'mesocycle') {
   const target = setActionsTarget.value
   if (!target || !detail.value) return
 
   const { exercise, setNumber } = target
-  const { targetSets, error } = await workouts.removeSet(exercise.id, exercise.targetSets)
+  const { targetSets, error } = await workouts.removeSet(exercise.id, exercise.targetSets, scope)
   if (error || targetSets === null) return
 
   exercise.targetSets = targetSets
@@ -451,8 +457,14 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
       :marker="setActionsCurrentSet.marker"
       @skip="onSkipSet"
       @unskip="onUnskipSet"
-      @remove="onRemoveSet"
+      @remove="onChooseRemove"
       @set-marker="onSetMarker"
+    />
+    <RemoveSetScopeSheet
+      v-if="setActionsTarget"
+      v-model:open="removeScopeOpen"
+      :set-number="setActionsTarget.setNumber"
+      @remove="onRemoveSet"
     />
     <AppConfirmDialog
       :open="editConfirmOpen"

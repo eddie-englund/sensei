@@ -42,8 +42,9 @@ test('adding a set then removing it returns to the original set count', async ({
   await page.getByText('Set 2').click()
   await expect(page.getByRole('button', { name: 'Remove set' })).toBeVisible()
   await page.getByRole('button', { name: 'Remove set' }).click()
+  await page.getByRole('button', { name: 'Remove from this week only' }).click()
 
-  await expect(page.getByText('Set 2')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Set 2' })).toBeHidden()
 })
 
 test('"Remove set" is not offered for a non-trailing set', async ({ page }) => {
