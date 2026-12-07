@@ -1,20 +1,38 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import PlateMark from '@/components/PlateMark.vue'
 import AppButton from '@/components/AppButton.vue'
+import TurnstileWidget from '@/components/TurnstileWidget.vue'
 
 const auth = useAuthStore()
+
+// Supabase Auth verifies the token on the server. Without a site key (for
+// example in a fork), the form works as before and sends no token.
+const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY
+const turnstile = useTemplateRef('turnstile')
+const captchaToken = ref('')
+const captchaFailed = ref(false)
 
 const email = ref('')
 const status = ref<'idle' | 'sending' | 'sent' | 'error'>('idle')
 const errorMessage = ref('')
 
+const canSubmit = computed(
+  () => status.value !== 'sending' && (!turnstileSiteKey || captchaToken.value !== ''),
+)
+
 async function handleSubmit() {
+  if (!canSubmit.value) return
+
   status.value = 'sending'
   errorMessage.value = ''
+  captchaFailed.value = false
 
-  const { error } = await auth.signInWithOtp(email.value)
+  const { error } = await auth.signInWithOtp(email.value, captchaToken.value || undefined)
+
+  // A token works one time only. Get a new one before the next attempt.
+  turnstile.value?.reset()
 
   if (error) {
     status.value = 'error'
@@ -52,12 +70,24 @@ async function handleSubmit() {
           />
         </div>
 
-        <AppButton type="submit" :disabled="status === 'sending'" class="w-full">
+        <TurnstileWidget
+          v-if="turnstileSiteKey"
+          ref="turnstile"
+          v-model="captchaToken"
+          :site-key="turnstileSiteKey"
+          action="login"
+          @error="captchaFailed = true"
+        />
+
+        <AppButton type="submit" :disabled="!canSubmit" class="w-full">
           {{ status === 'sending' ? 'Sending…' : 'Email me a sign-in link' }}
         </AppButton>
 
         <p v-if="status === 'error'" class="text-sm text-ember" role="alert">
           {{ errorMessage }}
+        </p>
+        <p v-else-if="captchaFailed && !captchaToken" class="text-sm text-ember" role="alert">
+          The security check did not load. Reload the page and try again.
         </p>
       </form>
 
