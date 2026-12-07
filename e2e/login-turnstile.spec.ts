@@ -1,29 +1,8 @@
 import { test, expect } from '@playwright/test'
-
-// Replaces the Cloudflare script with a stub. The stub records how the app uses the API and
-// gives a new token after each reset, like the real widget.
-const TURNSTILE_STUB = `
-  window.__turnstile = { renders: [], resets: 0 };
-  window.turnstile = {
-    render(container, options) {
-      window.__turnstile.renders.push({ sitekey: options.sitekey, action: options.action });
-      container.setAttribute('data-test', 'turnstile-widget');
-      window.__turnstile.callback = options.callback;
-      options.callback('stub-token-0');
-      return 'widget-1';
-    },
-    reset() {
-      window.__turnstile.resets += 1;
-      window.__turnstile.callback('stub-token-' + window.__turnstile.resets);
-    },
-    remove() {},
-  };
-`
+import { stubTurnstile } from './support/mockLogin'
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://challenges.cloudflare.com/**', (route) =>
-    route.fulfill({ contentType: 'application/javascript', body: TURNSTILE_STUB }),
-  )
+  await stubTurnstile(page)
 })
 
 test('sends the Turnstile token with the sign-in request', async ({ page }) => {
@@ -40,9 +19,9 @@ test('sends the Turnstile token with the sign-in request', async ({ page }) => {
   ])
 
   await page.getByLabel('Email').fill('lifter@example.com')
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
+  await page.getByRole('button', { name: 'Email me a sign-in code' }).click()
 
-  await expect(page.getByText('Link sent')).toBeVisible()
+  await expect(page.getByText('Code sent')).toBeVisible()
   expect(otpBodies).toHaveLength(1)
   expect(otpBodies[0]).toMatchObject({
     email: 'lifter@example.com',
@@ -67,10 +46,10 @@ test('uses a new token for a retry after a rejected request', async ({ page }) =
 
   await page.goto('/login')
   await page.getByLabel('Email').fill('lifter@example.com')
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
+  await page.getByRole('button', { name: 'Email me a sign-in code' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
-  await expect(page.getByText('Link sent')).toBeVisible()
+  await page.getByRole('button', { name: 'Email me a sign-in code' }).click()
+  await expect(page.getByText('Code sent')).toBeVisible()
   expect(tokens).toEqual(['stub-token-0', 'stub-token-1'])
 })

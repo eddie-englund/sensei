@@ -8,7 +8,7 @@ Vue 3 + Vite frontend, Supabase (Postgres + Auth) backend. This repo holds the f
 
 - **Vue 3**, TypeScript, Pinia, file-based routing (`vue-router/auto-routes`)
 - **Tailwind CSS v4** for all styling
-- **Supabase** for Postgres, row level security, and magic-link sign-in
+- **Supabase** for Postgres, row level security, and sign-in with an email code or a passkey
 - **Vitest** for unit tests, **Playwright** for end-to-end tests
 - Deployed as static assets on Cloudflare (`wrangler.jsonc`)
 
@@ -25,7 +25,15 @@ pnpm dev
 
 `.env` points at the production Supabase project. `.env.local` is gitignored and wins over `.env`, so day-to-day work stays on the local stack. Do not edit `.env.local` by hand; `pnpm supabase:env` writes it.
 
-Sign-in is by magic link. On the local stack the email goes to Mailpit at http://127.0.0.1:54324.
+Sign-in is by a code that the app sends in an email, or by a passkey. On the local stack the email goes to Mailpit at http://127.0.0.1:54324. The email also has a link, but the code is the primary method: a link opens in the default browser, and an app on the home screen of a phone does not share its session with that browser.
+
+Passkeys work on `http://localhost:5173` only, not on `http://127.0.0.1:5173`, because a browser does not accept an IP address as the passkey domain. A user adds a passkey in the Account sheet after the first sign-in.
+
+The hosted project needs three settings in the Supabase dashboard:
+
+- **Authentication → Passkeys**: enable passkeys. Set the Relying Party ID to the domain of the app. Do not change it later, because a change makes all registered passkeys unusable.
+- **Authentication → Emails → Magic Link** and **Confirm signup**: use the content of `supabase/templates/sign_in.html`, so that the email shows `{{ .Token }}`.
+- **Authentication → Sign In / Providers → Email → Email OTP Length**: the login page accepts 6 to 10 digits.
 
 ## Commands
 
