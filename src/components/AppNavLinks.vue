@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { activeNavSection, type NavSection } from '@/utils/navigation'
+import AccountSheet from '@/components/AccountSheet.vue'
 
 const emit = defineEmits<{ navigate: [] }>()
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
+const accountOpen = ref(false)
 
 const links: {
   section: NavSection
@@ -56,9 +59,18 @@ function signOut() {
     <button
       type="button"
       class="min-h-11 w-full rounded-xl px-3 py-2.5 text-left text-base text-mist outline-none transition-colors hover:bg-surface-raised hover:text-chalk focus-visible:ring-2 focus-visible:ring-volt/50"
+      @click="accountOpen = true"
+    >
+      Account
+    </button>
+    <button
+      type="button"
+      class="min-h-11 w-full rounded-xl px-3 py-2.5 text-left text-base text-mist outline-none transition-colors hover:bg-surface-raised hover:text-chalk focus-visible:ring-2 focus-visible:ring-volt/50"
       @click="signOut"
     >
       Sign out
     </button>
   </div>
+
+  <AccountSheet v-model:open="accountOpen" />
 </template>
