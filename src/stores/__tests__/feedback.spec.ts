@@ -230,7 +230,7 @@ describe('evaluateMuscleGroup', () => {
       id: 'other',
       mesocycle_id: 'meso-1',
       source_workout_id: 'workout-w3d2',
-      dedupe_key: 'group:add_set',
+      dedupe_key: 'group:biceps:add_set',
       muscle_group: 'biceps',
       action: 'add_set',
       target_week_number: 4,
@@ -267,6 +267,142 @@ describe('evaluateMuscleGroup', () => {
     expect(result).toBeNull()
     expect(error).toBeInstanceOf(Error)
     expect(targetSets('w4-hammer')).toBe(2)
+  })
+})
+
+describe('review fixes', () => {
+  function logSets(rowId: string, count: number) {
+    for (let setNumber = 1; setNumber <= count; setNumber++) {
+      fake.db.tables.workout_sets!.push({
+        mesocycle_workout_exercise_id: rowId,
+        set_number: setNumber,
+        weight: 20,
+        reps: 10,
+        rir: 2,
+        completed_at: '2026-01-08T00:00:00Z',
+        skipped_at: null,
+      })
+    }
+  }
+
+  function makePerformanceDecrease() {
+    for (const set of fake.db.tables.workout_sets!) {
+      const week = Number(String(set.mesocycle_workout_exercise_id).slice(1, 2))
+      set.reps = 14 - week * 2
+    }
+  }
+
+  it('applies the volume change of a second muscle group of the same workout', async () => {
+    fake.db.tables.volume_adjustments!.push({
+      id: 'chest',
+      mesocycle_id: 'meso-1',
+      source_workout_id: 'workout-w3d1',
+      dedupe_key: 'group:chest:add_set',
+      muscle_group: 'chest',
+      action: 'add_set',
+      target_week_number: 4,
+      status: 'applied',
+    })
+    const store = useFeedbackStore()
+    await store.evaluateMuscleGroup(input())
+
+    expect(targetSets('w4-hammer')).toBe(3)
+    expect(fake.db.tables.volume_adjustments!.map((row) => row.dedupe_key).sort()).toEqual([
+      'group:biceps:add_set',
+      'group:chest:add_set',
+    ])
+  })
+
+  it('does not change a later week that holds a different exercise', async () => {
+    fake.db.tables.mesocycle_workout_exercises!.find((row) => row.id === 'w4-hammer')!.exercise_id =
+      'ex-other'
+    const store = useFeedbackStore()
+    await store.evaluateMuscleGroup(input())
+
+    expect(targetSets('w4-hammer')).toBe(2)
+  })
+
+  it('keeps logged sets when the user undoes an adjustment after the session', async () => {
+    const store = useFeedbackStore()
+    const { result } = await store.evaluateMuscleGroup(input())
+    logSets('w4-hammer', 3)
+
+    await store.undoAdjustment(result!.adjustments[0]!)
+
+    const logged = fake.db.tables.workout_sets!.filter(
+      (set) => set.mesocycle_workout_exercise_id === 'w4-hammer',
+    )
+    expect(logged).toHaveLength(3)
+    expect(targetSets('w4-hammer')).toBe(3)
+    expect(fake.db.tables.volume_adjustments![0]!.status).toBe('rejected')
+  })
+
+  it('keeps logged sets when the user lowers the set count', async () => {
+    const store = useFeedbackStore()
+    const { result } = await store.evaluateMuscleGroup(input())
+    logSets('w4-hammer', 2)
+
+    await store.modifyAdjustment(result!.adjustments[0]!, 1)
+
+    expect(targetSets('w4-hammer')).toBe(2)
+    expect(
+      fake.db.tables.workout_sets!.filter(
+        (set) => set.mesocycle_workout_exercise_id === 'w4-hammer',
+      ),
+    ).toHaveLength(2)
+  })
+
+  it('resolves every open deload recommendation of the mesocycle', async () => {
+    for (const id of ['a', 'b']) {
+      fake.db.tables.volume_adjustments!.push({
+        id,
+        mesocycle_id: 'meso-1',
+        source_workout_id: `workout-${id}`,
+        dedupe_key: 'group:biceps:deload_recommended',
+        action: 'deload_recommended',
+        status: 'applied',
+      })
+    }
+    const store = useFeedbackStore()
+    await store.resolveDeload('meso-1', 'rejected')
+
+    expect(fake.db.tables.volume_adjustments!.map((row) => row.status)).toEqual([
+      'rejected',
+      'rejected',
+    ])
+  })
+
+  it('recommends a deload one time for each mesocycle', async () => {
+    makePerformanceDecrease()
+    const store = useFeedbackStore()
+    const feedback = {
+      recovery: 'just_in_time',
+      pump: 'moderate',
+      workload: 'appropriate',
+    } as const
+
+    const first = await store.evaluateMuscleGroup(input({ feedback }))
+    expect(first.result?.decision.deloadRecommended).toBe(true)
+    const deloadRows = () =>
+      fake.db.tables.volume_adjustments!.filter((row) => row.action === 'deload_recommended')
+    expect(deloadRows()).toHaveLength(1)
+
+    await store.resolveDeload('meso-1', 'rejected')
+    await store.evaluateMuscleGroup(input({ feedback, workoutId: 'workout-w3d2' }))
+
+    expect(deloadRows()).toHaveLength(1)
+    expect(deloadRows()[0]!.status).toBe('rejected')
+  })
+
+  it('releases adjustments on rows whose exercise was swapped', async () => {
+    const store = useFeedbackStore()
+    await store.evaluateMuscleGroup(input())
+    expect(targetSets('w4-hammer')).toBe(3)
+
+    await store.releaseAdjustments(['w4-hammer'])
+
+    expect(targetSets('w4-hammer')).toBe(2)
+    expect(fake.db.tables.volume_adjustments![0]!.status).toBe('rejected')
   })
 })
 
@@ -323,7 +459,7 @@ describe('fetchWorkoutFeedback', () => {
       id: 'deload',
       mesocycle_id: 'meso-1',
       source_workout_id: 'workout-w3d1',
-      dedupe_key: 'group:deload_recommended',
+      dedupe_key: 'group:biceps:deload_recommended',
       muscle_group: 'biceps',
       action: 'deload_recommended',
       reason_code: 'repeated_decrease',

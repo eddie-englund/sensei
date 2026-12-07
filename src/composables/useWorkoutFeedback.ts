@@ -164,7 +164,13 @@ export function useWorkoutFeedback(
       pendingEvaluation.add(muscleGroup)
     }
 
-    openSheet(steps)
+    if (steps.length > 0) {
+      openSheet(steps)
+    } else if (pendingEvaluation.size > 0 && !sheet.open) {
+      // Every question is answered already (a set was logged again, or a set
+      // was added): no sheet opens, so evaluate the new data now.
+      void settle().then(evaluatePending)
+    }
   }
 
   /** Open every question for an exercise and its muscle group, to answer or change. */

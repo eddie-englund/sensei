@@ -117,7 +117,9 @@ async function mountPage(detail: WorkoutDetail, feedbackData: Partial<WorkoutFee
     .mockResolvedValue({ targetSets: 1, error: null })
   const saveNoteSpy = vi.spyOn(workouts, 'saveExerciseNote').mockResolvedValue({ error: null })
   const historySpy = vi.spyOn(workouts, 'fetchExerciseHistory').mockResolvedValue([])
-  const swapSpy = vi.spyOn(workouts, 'swapExercise').mockResolvedValue({ error: null })
+  const swapSpy = vi
+    .spyOn(workouts, 'swapExercise')
+    .mockResolvedValue({ error: null, swappedRowIds: [] })
   const logSetSpy = vi.spyOn(workouts, 'logSet').mockResolvedValue({ error: null })
   const unlogSetSpy = vi.spyOn(workouts, 'unlogSet').mockResolvedValue({ error: null })
   const skipSetSpy = vi.spyOn(workouts, 'skipSet').mockResolvedValue({ error: null })
@@ -756,7 +758,7 @@ describe('workout detail page — feedback loop', () => {
         status: 'applied',
       },
     })
-    const resolve = vi.spyOn(feedback, 'resolveRecommendation').mockResolvedValue({ error: null })
+    const resolve = vi.spyOn(feedback, 'resolveDeload').mockResolvedValue({ error: null })
 
     expect(wrapper.text()).toContain('Consider a deload')
     await wrapper
@@ -765,7 +767,93 @@ describe('workout detail page — feedback loop', () => {
       .trigger('click')
     await flushPromises()
 
-    expect(resolve).toHaveBeenCalledWith('deload-1', 'rejected')
+    expect(resolve).toHaveBeenCalledWith('mesocycle-1', 'rejected')
     expect(wrapper.text()).not.toContain('Consider a deload')
+  })
+
+  it('evaluates again when a set is logged and every question is answered already', async () => {
+    const detail = bicepsDetail()
+    detail.exercises[0]!.jointPain = 'none'
+    const { wrapper, feedback } = await mountPage(detail, {
+      muscleGroups: {
+        biceps: { recovery: 'recovered_early', pump: 'moderate', workload: 'too_easy' },
+      },
+    })
+    const evaluate = vi
+      .spyOn(feedback, 'evaluateMuscleGroup')
+      .mockResolvedValue({ error: null, result: null })
+
+    await logFirstSet(wrapper)
+
+    expect(body.text()).not.toContain('Joint pain during')
+    expect(evaluate).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the swap sheet when the pain answer saves after the questions were closed', async () => {
+    const { wrapper, feedback } = await mountPage(bicepsDetail())
+    let finishSave: (value: { error: null }) => void = () => {}
+    vi.spyOn(feedback, 'saveJointPain').mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve
+      }),
+    )
+    vi.spyOn(feedback, 'saveMuscleGroupFeedback').mockResolvedValue({ error: null })
+    vi.spyOn(feedback, 'evaluateMuscleGroup').mockResolvedValue({ error: null, result: null })
+
+    await logFirstSet(wrapper)
+    await choose('A lot')
+    await body.find('button[aria-label="Close"]').trigger('click')
+    expect(body.text()).not.toContain('You reported a lot of joint pain on Curl')
+
+    finishSave({ error: null })
+    await flushPromises()
+    expect(body.text()).toContain('You reported a lot of joint pain on Curl')
+  })
+
+  it('does not shorten a different mesocycle when the user starts a deload', async () => {
+    const deload = {
+      id: 'deload-1',
+      mesocycleId: 'mesocycle-1',
+      sourceWorkoutId: 'workout-0',
+      dedupeKey: 'group:biceps:deload_recommended',
+      muscleGroup: 'biceps' as const,
+      action: 'deload_recommended' as const,
+      sourceExerciseRowId: null,
+      targetExerciseRowId: null,
+      targetWeekNumber: null,
+      previousSets: null,
+      newSets: null,
+      reasonCode: 'repeated_decrease' as const,
+      feedbackSnapshot: {
+        recovery: null,
+        pump: null,
+        workload: null,
+        jointPain: null,
+        trend: 'decreasing' as const,
+        rirDelta: null,
+        exerciseName: null,
+      },
+      status: 'applied' as const,
+    }
+    const { wrapper, workouts, feedback } = await mountPage(bicepsDetail(), {
+      pendingDeload: deload,
+    })
+    workouts.activeMesocycle = { id: 'other-mesocycle', name: 'Other', clonedFromId: null }
+    const lengthSpy = vi.spyOn(workouts, 'updateMesocycleLength')
+    const resolve = vi.spyOn(feedback, 'resolveDeload').mockResolvedValue({ error: null })
+
+    expect(wrapper.text()).toContain('Your performance decreased in 2 sessions in a row.')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Start deload next week')!
+      .trigger('click')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Start deload')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(lengthSpy).not.toHaveBeenCalled()
+    expect(resolve).not.toHaveBeenCalled()
   })
 })

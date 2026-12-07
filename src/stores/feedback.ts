@@ -167,7 +167,11 @@ async function fetchMesocycleRows(mesocycleId: string): Promise<MesocycleRow[]> 
   })
 }
 
-/** Rows of the same slot (day + position) in later training weeks, from `fromWeek` on. */
+/**
+ * Rows of the same slot (day + position) in training weeks from `fromWeek` on,
+ * as long as they still hold the same exercise. A swapped week is not changed
+ * by feedback about a different exercise.
+ */
 function slotRowsFrom(rows: MesocycleRow[], slot: MesocycleRow, fromWeek: number) {
   return rows
     .filter(
@@ -175,15 +179,26 @@ function slotRowsFrom(rows: MesocycleRow[], slot: MesocycleRow, fromWeek: number
         !row.isDeload &&
         row.weekNumber >= fromWeek &&
         row.dayNumber === slot.dayNumber &&
-        row.orderIndex === slot.orderIndex,
+        row.orderIndex === slot.orderIndex &&
+        row.exerciseId === slot.exerciseId,
     )
     .sort(byPosition)
 }
 
-/** Change the set count of each row by `delta` (minimum 1 set). Updates `rows` in place. */
+/**
+ * Change the set count of each row by `delta` (minimum 1 set). Updates `rows`
+ * in place. A reduction never goes below the highest completed set of a row,
+ * so logged sets are never deleted.
+ */
 async function applySetDelta(rows: MesocycleRow[], delta: number) {
   for (const row of rows) {
-    const newCount = Math.max(1, row.targetSets + delta)
+    let newCount = Math.max(1, row.targetSets + delta)
+    if (delta < 0) {
+      const highestCompleted = row.sets
+        .filter((set) => set.completedAt !== null)
+        .reduce((max, set) => Math.max(max, set.setNumber), 0)
+      newCount = Math.min(row.targetSets, Math.max(newCount, highestCompleted))
+    }
     if (newCount === row.targetSets) continue
 
     const { error } = await supabase
@@ -457,7 +472,7 @@ export const useFeedbackStore = defineStore('feedback', () => {
       }))
       if (decision.volume.action !== 'none') {
         desired.push({
-          key: `group:${decision.volume.action}`,
+          key: `group:${input.muscleGroup}:${decision.volume.action}`,
           action: decision.volume.action,
           sourceRowId: decision.volume.rowId,
           delta: decision.volume.action === 'add_set' ? 1 : -1,
@@ -466,7 +481,7 @@ export const useFeedbackStore = defineStore('feedback', () => {
       }
       if (decision.deloadRecommended) {
         desired.push({
-          key: 'group:deload_recommended',
+          key: `group:${input.muscleGroup}:deload_recommended`,
           action: 'deload_recommended',
           sourceRowId: null,
           delta: 0,
@@ -512,12 +527,26 @@ export const useFeedbackStore = defineStore('feedback', () => {
         (existing) =>
           existing.status !== 'applied' &&
           existing.status !== 'accepted' &&
-          (existing.dedupeKey === 'group:add_set' || existing.dedupeKey === 'group:remove_set'),
+          (existing.action === 'add_set' || existing.action === 'remove_set') &&
+          existing.dedupeKey.startsWith('group:'),
       )
+
+      // One deload recommendation per mesocycle: do not ask again while one is
+      // open, or after the user accepted or dismissed one.
+      let deloadAlreadyRecommended = false
+      if (desired.some((item) => item.action === 'deload_recommended')) {
+        const { data: deloadRows } = await supabase
+          .from('volume_adjustments')
+          .select('id')
+          .eq('mesocycle_id', input.mesocycleId)
+          .eq('action', 'deload_recommended')
+        deloadAlreadyRecommended = Array.isArray(deloadRows) && deloadRows.length > 0
+      }
 
       for (const item of desired) {
         if (kept.some((existing) => existing.dedupeKey === item.key)) continue
         if (userDecidedVolume && item.key.startsWith('group:') && item.delta !== 0) continue
+        if (item.action === 'deload_recommended' && deloadAlreadyRecommended) continue
 
         const source = item.sourceRowId
           ? rows.find((row) => row.id === item.sourceRowId)
@@ -621,13 +650,36 @@ export const useFeedbackStore = defineStore('feedback', () => {
     }
   }
 
-  async function resolveRecommendation(id: string, status: 'accepted' | 'rejected') {
-    try {
-      await updateStatus(id, { status })
-      return { error: null }
-    } catch (error) {
-      return { error: toError(error, 'Could not save the answer.') }
+  /** Answer every open deload recommendation of the mesocycle at once. */
+  async function resolveDeload(mesocycleId: string, status: 'accepted' | 'rejected') {
+    const { error } = await supabase
+      .from('volume_adjustments')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('mesocycle_id', mesocycleId)
+      .eq('action', 'deload_recommended')
+      .eq('status', 'applied')
+    return { error: error ? toError(error, 'Could not save the answer.') : null }
+  }
+
+  /**
+   * Call after the exercise in `rowIds` was swapped for the remaining weeks.
+   * Automatic set changes on those rows were about the old exercise: restore
+   * the set counts and close the adjustments, so the new exercise starts clean.
+   */
+  async function releaseAdjustments(rowIds: string[]) {
+    if (rowIds.length === 0) return { error: null }
+    const { data } = await supabase
+      .from('volume_adjustments')
+      .select('*')
+      .in('target_exercise_row_id', rowIds)
+      .eq('status', 'applied')
+      .in('action', ['add_set', 'remove_set'])
+
+    for (const adjustment of (Array.isArray(data) ? (data as Row[]) : []).map(mapAdjustment)) {
+      const { error } = await undoAdjustment(adjustment)
+      if (error) return { error }
     }
+    return { error: null }
   }
 
   return {
@@ -637,6 +689,7 @@ export const useFeedbackStore = defineStore('feedback', () => {
     evaluateMuscleGroup,
     undoAdjustment,
     modifyAdjustment,
-    resolveRecommendation,
+    resolveDeload,
+    releaseAdjustments,
   }
 })

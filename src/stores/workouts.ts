@@ -1048,12 +1048,19 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       .in('mesocycle_workout_exercise_id', targetIds)
     if (deleteError) return { error: deleteError }
 
+    // Joint pain was reported for the old exercise, not the new one.
+    const { error: feedbackError } = await supabase
+      .from('exercise_feedback')
+      .delete()
+      .in('mesocycle_workout_exercise_id', targetIds)
+    if (feedbackError) return { error: feedbackError }
+
     const { error } = await supabase
       .from('mesocycle_workout_exercises')
       .update({ exercise_id: input.newExerciseId })
       .in('id', targetIds)
 
-    return { error }
+    return { error, swappedRowIds: error ? [] : targetIds }
   }
 
   return {

@@ -21,6 +21,7 @@ import AdjustmentSheet from '@/components/AdjustmentSheet.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import { useFeedbackStore, type Adjustment } from '@/stores/feedback'
 import { useWorkoutFeedback } from '@/composables/useWorkoutFeedback'
+import { REASON_TEXT } from '@/utils/progression/labels'
 import { parseDecimalInput } from '@/utils/number'
 
 const route = useRoute('/workouts/[id]')
@@ -51,7 +52,10 @@ const feedback = useWorkoutFeedback(detail, {
     await skipRemainingSets(exercise)
     actionsSheetExercise.value = exercise
     swapRecommendation.value = `You reported a lot of joint pain on ${exercise.name}. The remaining sets are skipped. Pick a replacement for the later weeks.`
-    openSwapAfterFeedback.value = true
+    // The save can finish after the user closed the questions: then there is
+    // no close event left to wait for, so open the swap sheet now.
+    if (feedback.sheet.open) openSwapAfterFeedback.value = true
+    else swapSheetOpen.value = true
   },
 })
 
@@ -302,6 +306,9 @@ async function startDeload() {
   if (!recommendation || !detail.value) return
 
   if (!workouts.activeMesocycle) await workouts.fetchActiveMesocycle()
+  // updateMesocycleLength changes the active mesocycle. Never shorten it from
+  // a workout that belongs to a different mesocycle.
+  if (workouts.activeMesocycle?.id !== detail.value.mesocycleId) return
   await workouts.fetchActiveMesocycleStructure()
   const newWeekCount = detail.value.weekNumber + 1
   if (workouts.structure.length > newWeekCount) {
@@ -309,14 +316,14 @@ async function startDeload() {
     if (error) return
   }
 
-  const { error } = await feedbackStore.resolveRecommendation(recommendation.id, 'accepted')
+  const { error } = await feedbackStore.resolveDeload(recommendation.mesocycleId, 'accepted')
   if (!error) feedback.state.pendingDeload = null
 }
 
 async function dismissDeload() {
   const recommendation = feedback.state.pendingDeload
   if (!recommendation) return
-  const { error } = await feedbackStore.resolveRecommendation(recommendation.id, 'rejected')
+  const { error } = await feedbackStore.resolveDeload(recommendation.mesocycleId, 'rejected')
   if (!error) feedback.state.pendingDeload = null
 }
 
@@ -473,12 +480,16 @@ async function onSwap({
   const exercise = actionsSheetExercise.value
   if (!exercise) return
 
-  const { error } = await workouts.swapExercise({
+  const { error, swappedRowIds } = await workouts.swapExercise({
     mesocycleWorkoutExerciseId: exercise.id,
     newExerciseId,
     scope,
   })
   if (error) return
+
+  // A swap for the remaining weeks: set changes made for the old exercise do
+  // not carry over to the new one.
+  if (scope !== 'week') await feedbackStore.releaseAdjustments(swappedRowIds ?? [])
 
   swapRecommendation.value = null
   await load()
@@ -686,7 +697,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
             <span class="eyebrow text-ember">Recommendation</span>
             <p class="text-base font-semibold text-chalk">Consider a deload</p>
             <p class="text-sm text-mist">
-              Your performance decreased in sessions in a row. A deload week can help you recover.
+              {{ REASON_TEXT.repeated_decrease }} A deload week can help you recover.
             </p>
           </div>
           <div class="flex gap-2">

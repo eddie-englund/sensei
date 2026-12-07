@@ -1,3 +1,4 @@
+import { PROGRESSION_CONFIG } from './config'
 import type {
   JointPainRating,
   MuscleGroup,
@@ -59,7 +60,7 @@ export const REASON_TEXT: Record<ReasonCode, string> = {
   at_min_sets: 'Each exercise already has only one set.',
   no_pain_free_exercise: 'No exercise of this muscle group was free of joint pain.',
   no_later_weeks: 'No later training week to change.',
-  repeated_decrease: 'Your performance decreased in sessions in a row.',
+  repeated_decrease: `Your performance decreased in ${PROGRESSION_CONFIG.deloadDecreaseStreak} sessions in a row.`,
   hold: 'The volume stays the same.',
 }
 
