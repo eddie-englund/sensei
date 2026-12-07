@@ -4,9 +4,12 @@ import AppNavLinks from '@/components/AppNavLinks.vue'
 
 <template>
   <aside
-    class="hidden shrink-0 border-r border-line px-3 py-5 lg:flex lg:w-64 lg:flex-col lg:gap-1"
+    class="sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-surface/60 px-3 py-6 lg:flex lg:w-64 lg:flex-col lg:gap-1"
   >
-    <span class="mb-4 px-2 font-sans font-bold text-base tracking-tight text-chalk">Sensei</span>
+    <div class="mb-6 flex items-center gap-2.5 px-3">
+      <span class="h-6 w-1.5 rounded-full bg-volt" aria-hidden="true" />
+      <span class="display text-3xl text-chalk">Sensei</span>
+    </div>
     <AppNavLinks />
   </aside>
 </template>

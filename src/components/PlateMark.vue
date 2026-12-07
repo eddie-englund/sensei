@@ -1,9 +1,9 @@
 <script setup lang="ts">
 const bars = [
-  { width: 'w-5', color: 'bg-mist' },
-  { width: 'w-9', color: 'bg-brass' },
-  { width: 'w-13', color: 'bg-brass' },
-  { width: 'w-17', color: 'bg-brass-dim' },
+  { width: 'w-5', color: 'bg-chalk' },
+  { width: 'w-9', color: 'bg-volt' },
+  { width: 'w-13', color: 'bg-volt' },
+  { width: 'w-17', color: 'bg-volt-dim' },
 ]
 </script>
 

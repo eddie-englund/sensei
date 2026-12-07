@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
+import AppSheetHeader from '@/components/AppSheetHeader.vue'
 import AppButton from '@/components/AppButton.vue'
 
 const props = defineProps<{
@@ -41,35 +42,18 @@ function save() {
 
 <template>
   <AppBottomSheet v-model:open="open">
-    <div class="flex items-center justify-between">
-      <span class="font-sans font-bold text-base tracking-tight text-chalk">
-        {{ exerciseName }}
-      </span>
-      <AppButton variant="icon" aria-label="Close" @click="close">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-5 w-5"
-        >
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </AppButton>
-    </div>
+    <AppSheetHeader :title="exerciseName" @close="close" />
 
     <textarea
       v-model="draftContent"
       maxlength="500"
       rows="4"
       placeholder="Note for this exercise…"
-      class="resize-none rounded-lg border border-line bg-surface-raised px-3 py-2 text-base text-chalk placeholder:text-mist/60 outline-none focus-visible:border-brass"
+      class="field resize-none px-3 py-2"
     />
 
-    <label class="flex items-center gap-2 text-sm text-chalk">
-      <input v-model="draftPinned" type="checkbox" class="h-4 w-4 accent-brass" />
+    <label class="flex min-h-11 items-center gap-3 text-sm text-chalk">
+      <input v-model="draftPinned" type="checkbox" class="h-5 w-5 accent-volt" />
       Pin to exercise — show every week
     </label>
 

@@ -1,13 +1,25 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { activeNavSection, type NavSection } from '@/utils/navigation'
 
 const emit = defineEmits<{ navigate: [] }>()
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 
-function goTo(name: '/mesocycles/plan' | '/workouts/list') {
+const links: {
+  section: NavSection
+  label: string
+  to: '/' | '/workouts/list' | '/mesocycles/plan'
+}[] = [
+  { section: 'today', label: 'Today', to: '/' },
+  { section: 'workouts', label: 'View workouts', to: '/workouts/list' },
+  { section: 'plan', label: 'Plan mesocycle', to: '/mesocycles/plan' },
+]
+
+function goTo(name: '/' | '/workouts/list' | '/mesocycles/plan') {
   router.push({ name })
   emit('navigate')
 }
@@ -20,24 +32,30 @@ function signOut() {
 
 <template>
   <button
+    v-for="link in links"
+    :key="link.section"
     type="button"
-    class="rounded-lg px-3 py-2.5 text-left text-base text-chalk transition-colors hover:bg-surface-raised hover:text-brass"
-    @click="goTo('/mesocycles/plan')"
+    :aria-current="activeNavSection(route.name) === link.section ? 'page' : undefined"
+    class="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-base outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50"
+    :class="
+      activeNavSection(route.name) === link.section
+        ? 'bg-volt/10 font-semibold text-volt'
+        : 'text-chalk hover:bg-surface-raised hover:text-volt'
+    "
+    @click="goTo(link.to)"
   >
-    Plan mesocycle
-  </button>
-  <button
-    type="button"
-    class="rounded-lg px-3 py-2.5 text-left text-base text-chalk transition-colors hover:bg-surface-raised hover:text-brass"
-    @click="goTo('/workouts/list')"
-  >
-    View workouts
+    <span
+      class="h-1.5 w-1.5 rounded-full"
+      :class="activeNavSection(route.name) === link.section ? 'bg-volt' : 'bg-line'"
+      aria-hidden="true"
+    />
+    {{ link.label }}
   </button>
 
   <div class="mt-auto border-t border-line pt-3">
     <button
       type="button"
-      class="w-full rounded-lg px-3 py-2.5 text-left text-base text-chalk transition-colors hover:bg-surface-raised hover:text-brass"
+      class="min-h-11 w-full rounded-xl px-3 py-2.5 text-left text-base text-mist outline-none transition-colors hover:bg-surface-raised hover:text-chalk focus-visible:ring-2 focus-visible:ring-volt/50"
       @click="signOut"
     >
       Sign out

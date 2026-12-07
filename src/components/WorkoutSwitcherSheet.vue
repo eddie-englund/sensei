@@ -3,7 +3,7 @@ import { watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useWorkoutsStore } from '@/stores/workouts'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
-import AppButton from '@/components/AppButton.vue'
+import AppSheetHeader from '@/components/AppSheetHeader.vue'
 
 const props = defineProps<{
   currentWorkoutId: string | null
@@ -37,38 +37,23 @@ function goToWorkout(id: string) {
 }
 
 const statusPillClass: Record<string, string> = {
-  complete: 'border border-line bg-surface-raised text-mist',
-  current: 'bg-brass text-ink font-semibold',
-  upcoming: 'border border-line text-mist/60',
+  complete: 'border border-volt/40 bg-volt/10 text-volt',
+  current: 'bg-volt text-ink',
+  upcoming: 'border border-line bg-surface-raised text-mist',
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open">
-    <div class="flex items-center justify-between">
-      <span class="font-sans font-bold text-base tracking-tight text-chalk">Jump to workout</span>
-      <AppButton variant="icon" aria-label="Close" @click="close">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-5 w-5"
-        >
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </AppButton>
-    </div>
+    <AppSheetHeader title="Jump to workout" @close="close" />
 
-    <div class="flex flex-1 flex-col gap-4 overflow-y-auto">
+    <div class="-mx-1 flex flex-1 flex-col gap-5 overflow-y-auto px-1 py-1">
       <div
         v-for="week in workouts.weekSummaries"
         :key="week.weekNumber"
         class="flex flex-col gap-2"
       >
-        <h2 class="text-sm font-semibold tracking-wide text-mist uppercase">
+        <h2 class="eyebrow text-mist">
           Week {{ week.weekNumber }}{{ week.isDeload ? ' · Deload' : '' }}
         </h2>
         <div class="flex flex-wrap gap-2">
@@ -77,11 +62,11 @@ const statusPillClass: Record<string, string> = {
             :key="workout.id"
             type="button"
             :aria-label="`Week ${week.weekNumber} Day ${workout.dayNumber} — ${workout.status}`"
-            class="min-w-12 rounded-lg px-3 py-2 text-sm transition-colors"
+            class="display h-12 min-w-14 rounded-xl px-3 text-xl tabular-nums transition-colors"
             :class="[
               statusPillClass[workout.status],
               workout.id === currentWorkoutId
-                ? 'ring-2 ring-brass ring-offset-2 ring-offset-surface'
+                ? 'ring-2 ring-chalk ring-offset-2 ring-offset-surface'
                 : '',
             ]"
             @click="goToWorkout(workout.id)"

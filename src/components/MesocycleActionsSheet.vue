@@ -3,7 +3,8 @@ import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useWorkoutsStore } from '@/stores/workouts'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
-import AppButton from '@/components/AppButton.vue'
+import AppSheetHeader from '@/components/AppSheetHeader.vue'
+import AppSheetAction from '@/components/AppSheetAction.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 
 withDefaults(defineProps<{ showEditLength?: boolean }>(), { showEditLength: false })
@@ -61,42 +62,15 @@ async function confirmEndFinal() {
 
 <template>
   <AppBottomSheet v-model:open="open">
-    <div class="mb-2 flex items-center justify-between">
-      <span class="font-sans font-bold text-base tracking-tight text-chalk">
-        Mesocycle options
-      </span>
-      <AppButton variant="icon" aria-label="Close" @click="close">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-5 w-5"
-        >
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </AppButton>
-    </div>
+    <AppSheetHeader title="Mesocycle options" @close="close" />
 
-    <button
-      v-if="showEditLength"
-      type="button"
-      class="rounded-lg px-3 py-3 text-left text-base text-chalk transition-colors hover:bg-surface-raised hover:text-brass"
-      @click="chooseEditLength"
-    >
+    <AppSheetAction v-if="showEditLength" @click="chooseEditLength">
       Edit mesocycle length
-    </button>
+    </AppSheetAction>
 
-    <button
-      type="button"
-      class="rounded-lg px-3 py-3 text-left text-base font-medium text-ember transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
-      :disabled="ending"
-      @click="showEndConfirm = true"
-    >
+    <AppSheetAction tone="danger" :disabled="ending" @click="showEndConfirm = true">
       {{ ending ? 'Ending…' : 'End mesocycle' }}
-    </button>
+    </AppSheetAction>
 
     <p v-if="errorMessage" class="text-sm text-ember" role="alert">{{ errorMessage }}</p>
   </AppBottomSheet>
@@ -106,6 +80,7 @@ async function confirmEndFinal() {
     title="End mesocycle early?"
     :message="`End ${workouts.activeMesocycle?.name ?? 'this mesocycle'} now? Any remaining workouts in it will be left incomplete.`"
     confirm-label="End mesocycle"
+    danger
     @confirm="confirmEndFirst"
     @cancel="showEndConfirm = false"
   />
@@ -115,6 +90,7 @@ async function confirmEndFinal() {
     title="Are you sure?"
     message="This can't be undone. You won't be able to log any more sets in this mesocycle."
     confirm-label="Yes, end it"
+    danger
     @confirm="confirmEndFinal"
     @cancel="showEndConfirmFinal = false"
   />

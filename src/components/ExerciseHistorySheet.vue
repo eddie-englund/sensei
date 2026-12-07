@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { useWorkoutsStore } from '@/stores/workouts'
 import type { ExerciseHistoryEntry } from '@/stores/workouts'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
-import AppButton from '@/components/AppButton.vue'
+import AppSheetHeader from '@/components/AppSheetHeader.vue'
 
 const props = defineProps<{
   exerciseId: string
@@ -42,24 +42,7 @@ function formatDate(iso: string) {
 
 <template>
   <AppBottomSheet v-model:open="open">
-    <div class="flex items-center justify-between">
-      <span class="font-sans font-bold text-base tracking-tight text-chalk">
-        {{ exerciseName }}
-      </span>
-      <AppButton variant="icon" aria-label="Close" @click="close">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-5 w-5"
-        >
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </AppButton>
-    </div>
+    <AppSheetHeader :title="exerciseName" @close="close" />
 
     <p v-if="loading" class="text-sm text-mist">Loading…</p>
 
@@ -71,14 +54,18 @@ function formatDate(iso: string) {
       <div
         v-for="entry in entries"
         :key="entry.mesocycleWorkoutExerciseId"
-        class="flex flex-col gap-1 rounded-lg border border-line bg-surface-raised p-3"
+        class="flex flex-col gap-1 rounded-xl border border-line bg-surface-raised p-4"
       >
-        <p class="text-sm font-medium text-chalk">
+        <p class="eyebrow text-volt">
           {{ entry.mesocycleName }} · Week {{ entry.weekNumber
           }}{{ entry.isDeload ? ' · Deload' : '' }}
         </p>
-        <p class="text-xs text-mist">{{ formatDate(entry.loggedAt) }}</p>
-        <p v-for="set in entry.sets" :key="set.setNumber" class="text-sm text-chalk">
+        <p class="mb-1 text-xs text-mist">{{ formatDate(entry.loggedAt) }}</p>
+        <p
+          v-for="set in entry.sets"
+          :key="set.setNumber"
+          class="display text-xl tabular-nums text-chalk"
+        >
           {{ set.weight }} × {{ set.reps }}
         </p>
       </div>

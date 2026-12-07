@@ -22,8 +22,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-dvh flex flex-col items-center justify-center gap-5 px-6">
+  <div class="flex min-h-dvh flex-col items-center justify-center gap-6 px-6">
     <PlateMark />
-    <p class="text-sm text-mist">Signing you in…</p>
+    <p class="eyebrow text-mist">Signing you in…</p>
   </div>
 </template>
