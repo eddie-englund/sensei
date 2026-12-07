@@ -17,10 +17,11 @@ function createTestRouter() {
 }
 
 describe('AppNavLinks', () => {
-  it('renders the three nav actions', () => {
+  it('renders the nav actions', () => {
     const wrapper = mount(AppNavLinks, {
       global: { plugins: [createPinia(), createTestRouter()] },
     })
+    expect(wrapper.text()).toContain('Today')
     expect(wrapper.text()).toContain('Plan mesocycle')
     expect(wrapper.text()).toContain('View workouts')
     expect(wrapper.text()).toContain('Sign out')
@@ -52,6 +53,21 @@ describe('AppNavLinks', () => {
 
     expect(pushSpy).toHaveBeenCalledWith({ name: '/workouts/list' })
     expect(wrapper.emitted('navigate')).toHaveLength(1)
+  })
+
+  it('marks the link for the current route as active', async () => {
+    const router = createTestRouter()
+    router.push('/workouts/list')
+    await router.isReady()
+    const wrapper = mount(AppNavLinks, { global: { plugins: [createPinia(), router] } })
+
+    const buttons = wrapper.findAll('button')
+    expect(buttons.find((b) => b.text() === 'View workouts')!.attributes('aria-current')).toBe(
+      'page',
+    )
+    expect(
+      buttons.find((b) => b.text() === 'Plan mesocycle')!.attributes('aria-current'),
+    ).toBeUndefined()
   })
 
   it('signs out and emits navigate', async () => {

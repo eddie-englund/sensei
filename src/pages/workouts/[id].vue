@@ -6,6 +6,8 @@ import { useWorkoutsStore } from '@/stores/workouts'
 import type { ExerciseDetail, SetMarker, SetViewModel, WorkoutDetail } from '@/stores/workouts'
 import AppButton from '@/components/AppButton.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
+import AppProgressBar from '@/components/AppProgressBar.vue'
 import WorkoutSwitcherSheet from '@/components/WorkoutSwitcherSheet.vue'
 import MesocycleActionsSheet from '@/components/MesocycleActionsSheet.vue'
 import ExerciseNoteSheet from '@/components/ExerciseNoteSheet.vue'
@@ -60,6 +62,14 @@ interface FirstSetWeightSnapshot {
 // sets once, with its final value — not once per keystroke with each partial digit.
 const firstSetWeightDraft = ref<FirstSetWeightSnapshot | null>(null)
 const firstSetWeightDraftDebounced = refDebounced(firstSetWeightDraft, 400)
+
+const progress = computed(() => {
+  const sets = detail.value?.exercises.flatMap((exercise) => exercise.sets) ?? []
+  return {
+    done: sets.filter((set) => set.completedAt !== null || set.skippedAt !== null).length,
+    total: sets.length,
+  }
+})
 
 const nextWorkoutId = ref<string | null>(null)
 const mesocycleComplete = ref(false)
@@ -375,43 +385,49 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
 
 <template>
   <div class="flex flex-1 flex-col">
-    <header class="flex items-center gap-3 border-b border-line px-5 py-4">
-      <div class="flex-1">
-        <h1 class="font-sans font-bold text-lg tracking-tight text-chalk">{{ detail?.name }}</h1>
-        <p v-if="detail" class="text-sm text-mist">
-          Week {{ detail.weekNumber }}{{ detail.isDeload ? ' · Deload' : '' }}
-        </p>
-      </div>
+    <AppPageHeader
+      :title="detail?.name ?? ''"
+      :eyebrow="
+        detail ? `Week ${detail.weekNumber}${detail.isDeload ? ' · Deload' : ''}` : undefined
+      "
+    >
       <AppButton variant="icon" aria-label="Jump to workout" @click="switcherOpen = true">
         <svg
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="1.6"
+          stroke-width="1.8"
           stroke-linecap="round"
           stroke-linejoin="round"
           class="h-5 w-5"
+          aria-hidden="true"
         >
           <rect x="3" y="5" width="18" height="16" rx="2" />
           <path d="M3 10h18M8 3v4M16 3v4" />
         </svg>
       </AppButton>
       <AppButton variant="icon" aria-label="Mesocycle options" @click="actionsSheetOpen = true">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-5 w-5"
-        >
-          <circle cx="12" cy="5" r="1.4" />
-          <circle cx="12" cy="12" r="1.4" />
-          <circle cx="12" cy="19" r="1.4" />
+        <svg viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5" aria-hidden="true">
+          <circle cx="12" cy="5" r="1.7" />
+          <circle cx="12" cy="12" r="1.7" />
+          <circle cx="12" cy="19" r="1.7" />
         </svg>
       </AppButton>
-    </header>
+    </AppPageHeader>
+
+    <div
+      v-if="detail && progress.total > 0"
+      class="sticky top-0 z-20 flex flex-col gap-2 border-b border-line bg-ink/90 px-5 py-3 backdrop-blur-md"
+    >
+      <div class="flex items-baseline justify-between">
+        <span class="eyebrow text-mist">Sets logged</span>
+        <span class="display text-xl tabular-nums text-chalk">
+          <span class="text-volt">{{ progress.done }}</span
+          ><span class="text-mist">/{{ progress.total }}</span>
+        </span>
+      </div>
+      <AppProgressBar :value="progress.done" :max="progress.total" label="Sets logged" />
+    </div>
 
     <WorkoutSwitcherSheet v-model:open="switcherOpen" :current-workout-id="detail?.id ?? null" />
     <MesocycleActionsSheet v-model:open="actionsSheetOpen" />
@@ -475,47 +491,68 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
       @cancel="editConfirmOpen = false"
     />
 
-    <main class="flex flex-1 flex-col gap-6 px-5 py-6">
+    <main class="flex flex-1 flex-col gap-4 px-5 py-5">
       <p v-if="loading" class="text-sm text-mist">Loading…</p>
 
       <template v-else-if="detail">
-        <p v-if="detail.complete" class="text-sm font-medium text-brass">Workout complete</p>
-
         <div
-          v-for="exercise in detail.exercises"
-          :key="exercise.id"
-          class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3"
+          v-if="detail.complete"
+          class="flex animate-rise items-center gap-3 rounded-2xl bg-volt px-4 py-4 text-ink shadow-[0_12px_32px_-16px] shadow-volt"
         >
-          <div class="flex items-center justify-between gap-2">
-            <p class="text-base font-medium text-chalk">{{ exercise.name }}</p>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-7 w-7 shrink-0"
+            aria-hidden="true"
+          >
+            <path d="M5 13l4 4L19 7" />
+          </svg>
+          <p class="display text-3xl">Workout complete</p>
+        </div>
+
+        <article
+          v-for="(exercise, exerciseIndex) in detail.exercises"
+          :key="exercise.id"
+          class="card flex animate-rise flex-col gap-3 p-4 transition-colors"
+          :class="isExerciseFullyLogged(exercise) ? 'border-volt/40' : ''"
+          :style="{ animationDelay: `${Math.min(exerciseIndex, 6) * 50}ms` }"
+        >
+          <div class="flex items-start gap-3">
+            <span
+              class="display pt-1 text-2xl tabular-nums"
+              :class="isExerciseFullyLogged(exercise) ? 'text-volt' : 'text-mist/60'"
+              aria-hidden="true"
+            >
+              {{ String(exerciseIndex + 1).padStart(2, '0') }}
+            </span>
+            <div class="flex min-w-0 flex-1 flex-col">
+              <p class="text-lg leading-snug font-semibold text-chalk">{{ exercise.name }}</p>
+              <button
+                type="button"
+                class="truncate py-1 text-left text-sm transition-colors hover:text-chalk"
+                :class="exercise.note?.content ? 'text-chalk/80' : 'text-mist'"
+                @click="openNoteSheet(exercise)"
+              >
+                {{ exercise.note?.pinned ? '📌 ' : '' }}{{ exercise.note?.content || 'Add note' }}
+              </button>
+            </div>
             <AppButton
               variant="icon"
               aria-label="Exercise options"
+              class="-mt-1.5 -mr-2"
               @click="openExerciseActions(exercise)"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="h-5 w-5"
-              >
-                <circle cx="12" cy="5" r="1.4" />
-                <circle cx="12" cy="12" r="1.4" />
-                <circle cx="12" cy="19" r="1.4" />
+              <svg viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5" aria-hidden="true">
+                <circle cx="12" cy="5" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="12" cy="19" r="1.7" />
               </svg>
             </AppButton>
           </div>
-
-          <button
-            type="button"
-            class="w-full truncate text-left text-sm text-mist hover:text-chalk"
-            @click="openNoteSheet(exercise)"
-          >
-            {{ exercise.note?.pinned ? '📌 ' : '' }}{{ exercise.note?.content || 'Add note' }}
-          </button>
 
           <div
             v-for="(set, setIndex) in exercise.sets"
@@ -524,14 +561,23 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
           >
             <button
               type="button"
-              class="w-14 text-left text-sm text-mist hover:text-chalk"
+              class="eyebrow h-12 w-13 shrink-0 text-left transition-colors hover:text-chalk"
+              :class="set.completedAt !== null ? 'text-volt' : 'text-mist'"
               @click="openSetActions(exercise, set.setNumber)"
             >
               Set {{ set.setNumber }}
             </button>
 
-            <span v-if="set.skippedAt" class="text-sm text-mist">Skipped</span>
-            <span v-else-if="detail.complete" class="text-sm text-chalk">
+            <span
+              v-if="set.skippedAt"
+              class="eyebrow flex h-12 flex-1 items-center rounded-xl border border-dashed border-line px-3 text-mist"
+            >
+              Skipped
+            </span>
+            <span
+              v-else-if="detail.complete"
+              class="display flex h-12 flex-1 items-center text-2xl tabular-nums text-chalk"
+            >
               {{ set.weight }} × {{ set.reps }}
             </span>
 
@@ -542,16 +588,12 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                 inputmode="decimal"
                 placeholder="Weight"
                 :readonly="set.completedAt !== null"
-                class="w-20 rounded-lg border px-3 py-2 text-base outline-none focus-visible:border-brass"
-                :class="
-                  set.completedAt !== null
-                    ? 'border-line bg-surface text-mist'
-                    : 'border-line bg-surface-raised text-chalk placeholder:text-mist/60'
-                "
+                class="field h-12 min-w-0 flex-1 px-2 text-center font-display text-2xl font-extrabold tabular-nums placeholder:font-sans placeholder:text-sm placeholder:font-normal"
+                :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
                 @focus="onLockedFocus($event, exercise, set)"
                 @input="setIndex === 0 && onFirstSetWeightInput(exercise)"
               />
-              <div class="relative">
+              <div class="relative min-w-0 flex-1">
                 <input
                   v-model="draft[draftKey(exercise.id, set.setNumber)]!.reps"
                   type="number"
@@ -560,17 +602,13 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                     set.repsPlaceholder !== null ? `${set.repsPlaceholder} reps` : 'Reps'
                   "
                   :readonly="set.completedAt !== null"
-                  class="w-20 rounded-lg border px-3 py-2 text-base outline-none focus-visible:border-brass [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  :class="
-                    set.completedAt !== null
-                      ? 'border-line bg-surface text-mist'
-                      : 'border-line bg-surface-raised text-chalk placeholder:text-mist/60'
-                  "
+                  class="field h-12 w-full px-2 text-center font-display text-2xl font-extrabold tabular-nums [appearance:textfield] placeholder:font-sans placeholder:text-sm placeholder:font-normal [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
                   @focus="onLockedFocus($event, exercise, set)"
                 />
                 <span
                   v-if="set.marker !== null"
-                  class="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-mist/70 text-[10px] font-bold text-ink"
+                  class="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-chalk text-[10px] font-bold text-ink"
                 >
                   M
                 </span>
@@ -578,11 +616,11 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
               <button
                 type="button"
                 :disabled="set.completedAt === null && !canLog(exercise.id, set.setNumber)"
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50 disabled:cursor-not-allowed disabled:opacity-40"
                 :class="
                   set.completedAt !== null
-                    ? 'bg-brass text-ink'
-                    : 'border border-line text-mist hover:border-brass/60 hover:text-brass'
+                    ? 'animate-pop bg-volt text-ink shadow-[0_0_20px_-4px] shadow-volt/70'
+                    : 'border border-line bg-surface-raised text-mist hover:border-volt hover:text-volt'
                 "
                 :aria-label="set.completedAt !== null ? 'Unlog set' : 'Log set'"
                 @click="
@@ -592,14 +630,14 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                 "
               >
                 <svg
-                  v-if="set.completedAt !== null"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  stroke-width="2"
+                  :stroke-width="set.completedAt !== null ? 2.8 : 2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
-                  class="h-4 w-4"
+                  class="h-5 w-5"
+                  aria-hidden="true"
                 >
                   <path d="M5 13l4 4L19 7" />
                 </svg>
@@ -610,19 +648,24 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
           <AppButton
             v-if="!detail.complete"
             variant="ghost"
-            class="self-start"
+            class="-mb-1 -ml-3 self-start"
             @click="addSet(exercise)"
           >
             + Add set
           </AppButton>
-        </div>
+        </article>
 
-        <AppButton v-if="nextWorkoutId" class="w-full" @click="goToNextWorkout">
-          Next workout
-        </AppButton>
-        <AppButton v-else-if="mesocycleComplete" class="w-full" @click="router.push({ name: '/' })">
-          Finish mesocycle
-        </AppButton>
+        <div
+          v-if="nextWorkoutId || mesocycleComplete"
+          class="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 mt-2 flex lg:bottom-5"
+        >
+          <AppButton v-if="nextWorkoutId" class="w-full" @click="goToNextWorkout">
+            Next workout
+          </AppButton>
+          <AppButton v-else class="w-full" @click="router.push({ name: '/' })">
+            Finish mesocycle
+          </AppButton>
+        </div>
       </template>
     </main>
   </div>

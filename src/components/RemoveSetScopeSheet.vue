@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
-import AppButton from '@/components/AppButton.vue'
+import AppSheetHeader from '@/components/AppSheetHeader.vue'
+import AppSheetAction from '@/components/AppSheetAction.vue'
 
 defineProps<{
   setNumber: number
@@ -29,39 +30,12 @@ function chooseMesocycle() {
 
 <template>
   <AppBottomSheet v-model:open="open">
-    <div class="mb-2 flex items-center justify-between">
-      <span class="font-sans font-bold text-base tracking-tight text-chalk">
-        Remove set {{ setNumber }}
-      </span>
-      <AppButton variant="icon" aria-label="Close" @click="close">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-5 w-5"
-        >
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </AppButton>
-    </div>
+    <AppSheetHeader :title="`Remove set ${setNumber}`" @close="close" />
 
-    <button
-      type="button"
-      class="rounded-lg px-3 py-3 text-left text-base font-medium text-ember transition-colors hover:bg-surface-raised"
-      @click="chooseWeek"
-    >
-      Remove from this week only
-    </button>
+    <AppSheetAction tone="danger" @click="chooseWeek"> Remove from this week only </AppSheetAction>
 
-    <button
-      type="button"
-      class="rounded-lg px-3 py-3 text-left text-base font-medium text-ember transition-colors hover:bg-surface-raised"
-      @click="chooseMesocycle"
-    >
+    <AppSheetAction tone="danger" @click="chooseMesocycle">
       Remove from this week and all following weeks
-    </button>
+    </AppSheetAction>
   </AppBottomSheet>
 </template>

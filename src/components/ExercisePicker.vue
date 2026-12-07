@@ -52,10 +52,23 @@ function onCreated(exercise: Exercise) {
   <div>
     <button
       type="button"
-      class="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-left text-sm text-chalk transition-colors hover:border-brass/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/40"
+      class="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface-raised px-3 py-2.5 text-left text-sm transition-colors hover:border-volt/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt/50"
+      :class="selected ? 'font-medium text-chalk' : 'text-mist'"
       @click="isOpen = true"
     >
-      {{ selected?.name ?? 'Select exercise' }}
+      <span class="truncate">{{ selected?.name ?? 'Select exercise' }}</span>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="h-4 w-4 shrink-0 text-mist"
+        aria-hidden="true"
+      >
+        <path d="M6 9l6 6 6-6" />
+      </svg>
     </button>
 
     <AppBottomSheet v-model:open="isOpen">
@@ -63,18 +76,18 @@ function onCreated(exercise: Exercise) {
         v-model="search"
         type="text"
         placeholder="Search exercises…"
-        class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base text-chalk placeholder:text-mist/60 outline-none focus-visible:border-brass"
+        class="field w-full px-4 py-3"
       />
       <div class="flex-1 overflow-y-auto">
-        <div v-for="[group, exercises] in grouped" :key="group" class="mb-3">
-          <p class="mb-1 px-1 text-xs font-semibold tracking-wide text-mist uppercase">
+        <div v-for="[group, exercises] in grouped" :key="group" class="mb-4">
+          <p class="eyebrow mb-1 px-1 text-volt">
             {{ group }}
           </p>
           <button
             v-for="exercise in exercises"
             :key="exercise.id"
             type="button"
-            class="block w-full rounded-lg px-3 py-2 text-left text-sm text-chalk transition-colors hover:bg-surface-raised"
+            class="block min-h-11 w-full rounded-lg px-3 py-2.5 text-left text-base text-chalk transition-colors hover:bg-surface-raised"
             @click="select(exercise.id)"
           >
             {{ exercise.name }}
@@ -85,7 +98,7 @@ function onCreated(exercise: Exercise) {
         </p>
         <button
           type="button"
-          class="block w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-brass transition-colors hover:bg-surface-raised"
+          class="block min-h-11 w-full rounded-lg px-3 py-2.5 text-left text-base font-semibold text-volt transition-colors hover:bg-surface-raised"
           @click="addOpen = true"
         >
           + Add custom exercise

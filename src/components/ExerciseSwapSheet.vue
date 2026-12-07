@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
+import AppSheetHeader from '@/components/AppSheetHeader.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
@@ -60,34 +61,17 @@ function confirmSwap() {
 
 <template>
   <AppBottomSheet v-model:open="open">
-    <div class="flex items-center justify-between">
-      <span class="font-sans font-bold text-base tracking-tight text-chalk">
-        Swap {{ exerciseName }}
-      </span>
-      <AppButton variant="icon" aria-label="Close" @click="close">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-5 w-5"
-        >
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </AppButton>
-    </div>
+    <AppSheetHeader :title="`Swap ${exerciseName}`" @close="close" />
 
     <ExercisePicker v-model="selectedExerciseId" />
 
-    <div class="flex flex-col gap-2">
-      <label class="flex items-center gap-2 text-sm text-chalk">
-        <input v-model="scope" type="radio" value="week" class="h-4 w-4 accent-brass" />
+    <div class="flex flex-col">
+      <label class="flex min-h-11 items-center gap-3 text-sm text-chalk">
+        <input v-model="scope" type="radio" value="week" class="h-5 w-5 accent-volt" />
         This week only
       </label>
-      <label class="flex items-center gap-2 text-sm text-chalk">
-        <input v-model="scope" type="radio" value="mesocycle" class="h-4 w-4 accent-brass" />
+      <label class="flex min-h-11 items-center gap-3 text-sm text-chalk">
+        <input v-model="scope" type="radio" value="mesocycle" class="h-5 w-5 accent-volt" />
         This week and the rest of the mesocycle
       </label>
     </div>
@@ -100,6 +84,7 @@ function confirmSwap() {
     title="Swap exercise?"
     message="Sets already logged for this exercise will be cleared."
     confirm-label="Swap exercise"
+    danger
     @confirm="confirmSwap"
     @cancel="showConfirm = false"
   />

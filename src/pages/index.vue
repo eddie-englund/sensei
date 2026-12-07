@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkoutsStore } from '@/stores/workouts'
 import AppButton from '@/components/AppButton.vue'
+import PlateMark from '@/components/PlateMark.vue'
 
 const auth = useAuthStore()
 const workouts = useWorkoutsStore()
@@ -53,23 +54,33 @@ function goToWorkoutList() {
 
     <main
       v-else-if="!workouts.activeMesocycle"
-      class="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center"
+      class="flex flex-1 animate-rise flex-col items-center justify-center gap-6 px-6 text-center"
     >
-      <p class="text-base font-medium text-chalk">No mesocycles yet</p>
-      <p class="max-w-xs text-sm text-mist">
-        Signed in as {{ auth.user?.email }}. Your training weeks will show up here once a mesocycle
-        is set up.
-      </p>
-      <AppButton @click="goToPlanMesocycle">Plan mesocycle</AppButton>
+      <PlateMark />
+      <div class="flex flex-col items-center gap-3">
+        <p class="display text-5xl text-chalk">No mesocycles yet</p>
+        <p class="max-w-xs text-sm leading-relaxed text-mist">
+          Signed in as {{ auth.user?.email }}. Your training weeks will show up here once a
+          mesocycle is set up.
+        </p>
+      </div>
+      <AppButton class="w-full max-w-xs" @click="goToPlanMesocycle">Plan mesocycle</AppButton>
     </main>
 
-    <main v-else class="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-      <p class="text-base font-medium text-chalk">Mesocycle complete</p>
-      <p class="max-w-xs text-sm text-mist">
-        You've logged every workout in {{ workouts.activeMesocycle.name }}. Restart it to keep
-        going, or review what you did.
-      </p>
-      <div class="flex items-center gap-2">
+    <main
+      v-else
+      class="flex flex-1 animate-rise flex-col items-center justify-center gap-6 px-6 text-center"
+    >
+      <PlateMark />
+      <div class="flex flex-col items-center gap-3">
+        <p class="eyebrow text-volt">{{ workouts.activeMesocycle.name }}</p>
+        <p class="display text-5xl text-chalk">Mesocycle complete</p>
+        <p class="max-w-xs text-sm leading-relaxed text-mist">
+          You've logged every workout in {{ workouts.activeMesocycle.name }}. Restart it to keep
+          going, or review what you did.
+        </p>
+      </div>
+      <div class="flex w-full max-w-xs flex-col gap-2">
         <AppButton @click="restartMesocycle">Restart mesocycle</AppButton>
         <AppButton variant="secondary" @click="goToWorkoutList">View workouts</AppButton>
       </div>

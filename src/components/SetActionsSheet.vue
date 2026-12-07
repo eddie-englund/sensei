@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
-import AppButton from '@/components/AppButton.vue'
+import AppSheetHeader from '@/components/AppSheetHeader.vue'
+import AppSheetAction from '@/components/AppSheetAction.vue'
 import type { SetMarker } from '@/stores/workouts'
 
 const props = defineProps<{
@@ -47,57 +48,23 @@ function chooseMarker(marker: SetMarker) {
 
 <template>
   <AppBottomSheet v-model:open="open">
-    <div class="mb-2 flex items-center justify-between">
-      <span class="font-sans font-bold text-base tracking-tight text-chalk">
-        Set {{ setNumber }}
-      </span>
-      <AppButton variant="icon" aria-label="Close" @click="close">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-5 w-5"
-        >
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </AppButton>
-    </div>
+    <AppSheetHeader :title="`Set ${setNumber}`" @close="close" />
 
-    <button
-      v-if="!props.isLogged && !props.isSkipped"
-      type="button"
-      class="rounded-lg px-3 py-3 text-left text-base text-chalk transition-colors hover:bg-surface-raised hover:text-brass"
-      @click="chooseSkip"
-    >
+    <AppSheetAction v-if="!props.isLogged && !props.isSkipped" @click="chooseSkip">
       Skip set
-    </button>
+    </AppSheetAction>
 
-    <button
-      v-if="props.isSkipped"
-      type="button"
-      class="rounded-lg px-3 py-3 text-left text-base text-chalk transition-colors hover:bg-surface-raised hover:text-brass"
-      @click="chooseUnskip"
-    >
-      Unskip set
-    </button>
+    <AppSheetAction v-if="props.isSkipped" @click="chooseUnskip"> Unskip set </AppSheetAction>
 
-    <button
+    <AppSheetAction
       v-if="props.isTrailingSet && !props.isLogged"
-      type="button"
-      class="rounded-lg px-3 py-3 text-left text-base font-medium text-ember transition-colors hover:bg-surface-raised"
+      tone="danger"
       @click="chooseRemove"
     >
       Remove set
-    </button>
+    </AppSheetAction>
 
-    <button
-      type="button"
-      class="flex items-center justify-between rounded-lg px-3 py-3 text-left text-base text-chalk transition-colors hover:bg-surface-raised hover:text-brass"
-      @click="chooseMarker('myrep')"
-    >
+    <AppSheetAction @click="chooseMarker('myrep')">
       Myrep
       <svg
         v-if="props.marker === 'myrep'"
@@ -107,17 +74,13 @@ function chooseMarker(marker: SetMarker) {
         stroke-width="2"
         stroke-linecap="round"
         stroke-linejoin="round"
-        class="h-4 w-4 text-brass"
+        class="h-5 w-5 text-volt"
       >
         <path d="M5 13l4 4L19 7" />
       </svg>
-    </button>
+    </AppSheetAction>
 
-    <button
-      type="button"
-      class="flex items-center justify-between rounded-lg px-3 py-3 text-left text-base text-chalk transition-colors hover:bg-surface-raised hover:text-brass"
-      @click="chooseMarker('myrep_match')"
-    >
+    <AppSheetAction @click="chooseMarker('myrep_match')">
       Myrep match
       <svg
         v-if="props.marker === 'myrep_match'"
@@ -127,10 +90,10 @@ function chooseMarker(marker: SetMarker) {
         stroke-width="2"
         stroke-linecap="round"
         stroke-linejoin="round"
-        class="h-4 w-4 text-brass"
+        class="h-5 w-5 text-volt"
       >
         <path d="M5 13l4 4L19 7" />
       </svg>
-    </button>
+    </AppSheetAction>
   </AppBottomSheet>
 </template>

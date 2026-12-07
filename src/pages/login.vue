@@ -45,19 +45,24 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <div class="min-h-dvh flex flex-col items-center justify-center gap-10 px-6 py-12">
-    <div class="flex flex-col items-center gap-5">
-      <PlateMark />
-      <div class="flex flex-col items-center gap-1.5 text-center">
-        <h1 class="font-sans font-extrabold text-3xl tracking-tight text-chalk">Sensei</h1>
-        <p class="text-sm text-mist">Mesocycle training log</p>
+  <div class="relative flex min-h-dvh flex-col justify-end gap-12 overflow-hidden px-6 pt-16 pb-10">
+    <div
+      class="pointer-events-none absolute -top-40 left-1/2 h-112 w-md -translate-x-1/2 rounded-full bg-volt/20 blur-3xl"
+      aria-hidden="true"
+    />
+
+    <div class="relative mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6">
+      <PlateMark class="items-start!" />
+      <div class="flex flex-col gap-3">
+        <h1 class="display animate-rise text-8xl text-chalk">Sensei</h1>
+        <p class="eyebrow animate-rise text-volt [animation-delay:80ms]">Mesocycle training log</p>
       </div>
     </div>
 
-    <div class="w-full max-w-sm">
+    <div class="relative mx-auto w-full max-w-sm animate-rise [animation-delay:160ms]">
       <form v-if="status !== 'sent'" class="flex flex-col gap-4" @submit.prevent="handleSubmit">
         <div class="flex flex-col gap-2">
-          <label for="email" class="text-sm font-medium text-mist">Email</label>
+          <label for="email" class="eyebrow text-mist">Email</label>
           <input
             id="email"
             v-model="email"
@@ -66,7 +71,7 @@ async function handleSubmit() {
             autocomplete="email"
             inputmode="email"
             placeholder="you@example.com"
-            class="w-full rounded-xl border border-line bg-surface px-4 py-3 text-base text-chalk placeholder:text-mist/60 outline-none transition-colors focus-visible:border-brass focus-visible:ring-2 focus-visible:ring-brass/40"
+            class="field w-full px-4 py-3.5"
           />
         </div>
 
@@ -91,9 +96,9 @@ async function handleSubmit() {
         </p>
       </form>
 
-      <div v-else class="flex flex-col items-center gap-2 text-center">
-        <p class="text-base font-medium text-chalk">Link sent</p>
-        <p class="text-sm text-mist">
+      <div v-else class="card flex flex-col gap-2 border-volt/40 p-5">
+        <p class="display text-3xl text-volt">Link sent</p>
+        <p class="text-sm leading-relaxed text-mist">
           Check <span class="text-chalk">{{ email }}</span> for a link to sign in.
         </p>
       </div>

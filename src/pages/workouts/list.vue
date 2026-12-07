@@ -2,7 +2,9 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useWorkoutsStore } from '@/stores/workouts'
+import AppBadge from '@/components/AppBadge.vue'
 import AppButton from '@/components/AppButton.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import MesocycleLengthSheet from '@/components/MesocycleLengthSheet.vue'
 import MesocycleActionsSheet from '@/components/MesocycleActionsSheet.vue'
 
@@ -18,10 +20,10 @@ const statusLabel: Record<string, string> = {
   upcoming: 'Upcoming',
 }
 
-const statusClass: Record<string, string> = {
-  complete: 'text-mist',
-  current: 'text-brass',
-  upcoming: 'text-mist/60',
+const statusTone: Record<string, 'volt' | 'done' | 'muted'> = {
+  complete: 'done',
+  current: 'volt',
+  upcoming: 'muted',
 }
 
 onMounted(async () => {
@@ -41,8 +43,7 @@ function goToWorkout(id: string) {
 
 <template>
   <div class="flex flex-1 flex-col">
-    <header class="flex items-center gap-3 border-b border-line px-5 py-4">
-      <h1 class="flex-1 font-sans font-bold text-lg tracking-tight text-chalk">Workouts</h1>
+    <AppPageHeader title="Workouts" :eyebrow="workouts.activeMesocycle?.name">
       <AppButton
         v-if="workouts.activeMesocycle"
         variant="icon"
@@ -53,10 +54,11 @@ function goToWorkout(id: string) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="1.6"
+          stroke-width="1.8"
           stroke-linecap="round"
           stroke-linejoin="round"
           class="h-5 w-5"
+          aria-hidden="true"
         >
           <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2" />
           <circle cx="16" cy="6" r="2" />
@@ -64,7 +66,7 @@ function goToWorkout(id: string) {
           <circle cx="16" cy="18" r="2" />
         </svg>
       </AppButton>
-    </header>
+    </AppPageHeader>
 
     <MesocycleActionsSheet
       v-model:open="actionsSheetOpen"
@@ -73,30 +75,54 @@ function goToWorkout(id: string) {
     />
     <MesocycleLengthSheet v-model:open="lengthSheetOpen" />
 
-    <main class="flex flex-1 flex-col gap-6 px-5 py-6">
+    <main class="flex flex-1 flex-col gap-7 px-5 py-4">
       <p v-if="loading" class="text-sm text-mist">Loading…</p>
 
       <template v-else>
         <section
           v-for="week in workouts.weekSummaries"
           :key="week.weekNumber"
-          class="flex flex-col gap-2"
+          class="flex flex-col gap-2.5"
         >
-          <h2 class="text-sm font-semibold tracking-wide text-mist uppercase">
-            Week {{ week.weekNumber }}{{ week.isDeload ? ' · Deload' : '' }}
-          </h2>
+          <div class="flex items-baseline justify-between">
+            <h2 class="display text-2xl text-chalk">
+              Week {{ week.weekNumber }}{{ week.isDeload ? ' · Deload' : '' }}
+            </h2>
+            <span class="eyebrow tabular-nums text-mist">
+              {{ week.workouts.filter((w) => w.status === 'complete').length }}/{{
+                week.workouts.length
+              }}
+            </span>
+          </div>
           <div class="flex flex-col gap-2">
             <button
               v-for="workout in week.workouts"
               :key="workout.id"
               type="button"
-              class="flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-brass/60"
+              class="flex min-h-14 items-center gap-3 rounded-2xl border px-4 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50"
+              :class="
+                workout.status === 'current'
+                  ? 'border-volt bg-volt/10 shadow-[0_0_28px_-12px] shadow-volt'
+                  : 'border-line bg-surface hover:border-volt/60'
+              "
               @click="goToWorkout(workout.id)"
             >
-              <span class="font-medium text-chalk">{{ workout.name }}</span>
-              <span class="text-sm font-medium" :class="statusClass[workout.status]">
-                {{ statusLabel[workout.status] }}
+              <span
+                class="display w-8 text-xl tabular-nums"
+                :class="workout.status === 'upcoming' ? 'text-mist/60' : 'text-volt'"
+                aria-hidden="true"
+              >
+                D{{ workout.dayNumber }}
               </span>
+              <span
+                class="min-w-0 flex-1 truncate font-semibold"
+                :class="workout.status === 'upcoming' ? 'text-chalk/70' : 'text-chalk'"
+              >
+                {{ workout.name }}
+              </span>
+              <AppBadge :tone="statusTone[workout.status]">
+                {{ statusLabel[workout.status] }}
+              </AppBadge>
             </button>
           </div>
         </section>

@@ -5,6 +5,7 @@ import { supabase } from '@/utils/supabase'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkoutsStore } from '@/stores/workouts'
 import AppButton from '@/components/AppButton.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
 
@@ -324,33 +325,31 @@ async function persistMesocycle() {
 
 <template>
   <div class="flex flex-1 flex-col">
-    <header class="flex items-center gap-3 border-b border-line px-5 py-4">
-      <h1 class="font-sans font-bold text-lg tracking-tight text-chalk">Build mesocycle</h1>
-    </header>
+    <AppPageHeader title="Build mesocycle" eyebrow="New block" />
 
-    <main class="flex flex-1 flex-col gap-6 px-5 py-6">
+    <main class="flex flex-1 flex-col gap-6 px-5 py-4">
       <p v-if="loading" class="text-sm text-mist">Loading…</p>
 
       <template v-else>
         <div class="flex flex-col gap-2">
-          <label for="mesocycle-name" class="text-sm font-medium text-mist">Mesocycle name</label>
+          <label for="mesocycle-name" class="eyebrow text-mist">Mesocycle name</label>
           <input
             id="mesocycle-name"
             v-model="name"
             type="text"
             placeholder="e.g. Push Pull Legs — Spring block"
-            class="w-full rounded-xl border border-line bg-surface px-4 py-3 text-base text-chalk placeholder:text-mist/60 outline-none focus-visible:border-brass"
+            class="field w-full px-4 py-3"
           />
         </div>
 
-        <div class="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4">
-          <label for="week-count" class="text-sm font-medium text-mist">Total weeks</label>
+        <div class="card flex flex-col gap-2 p-4">
+          <label for="week-count" class="eyebrow text-mist">Total weeks</label>
           <input
             id="week-count"
             v-model.number="weekCount"
             type="number"
             min="1"
-            class="w-24 rounded-lg border border-line bg-surface-raised px-3 py-2 text-base text-chalk outline-none focus-visible:border-brass"
+            class="field display h-14 w-24 px-3 text-center text-3xl tabular-nums text-volt"
           />
           <p class="text-sm text-mist">Week {{ weekCount }} will be a deload.</p>
         </div>
@@ -363,14 +362,14 @@ async function persistMesocycle() {
           <div
             v-for="(workout, workoutIndex) in workouts"
             :key="workout.key"
-            class="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3"
+            class="card flex flex-col gap-3 p-4"
           >
             <div class="flex items-center gap-2">
               <input
                 v-model="workout.name"
                 type="text"
                 :placeholder="`Day ${workoutIndex + 1} name (e.g. Push)`"
-                class="flex-1 rounded-lg border border-line bg-surface-raised px-3 py-2 text-base text-chalk placeholder:text-mist/60 outline-none focus-visible:border-brass"
+                class="field min-w-0 flex-1 px-3 py-2.5 font-semibold"
               />
               <AppButton variant="ghost" @click="removeWorkout(workout.key)">Remove</AppButton>
             </div>
@@ -380,13 +379,13 @@ async function persistMesocycle() {
               :key="exercise.key"
               class="flex items-center gap-2"
             >
-              <ExercisePicker v-model="exercise.exerciseId" class="flex-1" />
+              <ExercisePicker v-model="exercise.exerciseId" class="min-w-0 flex-1" />
               <input
                 v-model.number="exercise.targetSets"
                 type="number"
                 min="1"
                 aria-label="Target sets"
-                class="w-16 rounded-lg border border-line bg-surface-raised px-2 py-2 text-center text-base text-chalk outline-none focus-visible:border-brass"
+                class="field display h-11 w-14 px-1 text-center text-xl tabular-nums"
               />
               <AppButton variant="ghost" @click="removeExercise(workout, exercise.key)"
                 >✕</AppButton

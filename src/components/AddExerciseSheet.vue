@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useExercisesStore, type Exercise } from '@/stores/exercises'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
+import AppSheetHeader from '@/components/AppSheetHeader.vue'
 import AppButton from '@/components/AppButton.vue'
 
 const MUSCLE_GROUPS = [
@@ -97,56 +98,33 @@ async function save() {
 
 <template>
   <AppBottomSheet v-model:open="open">
-    <div class="flex items-center justify-between">
-      <span class="font-sans font-bold text-base tracking-tight text-chalk">
-        Add custom exercise
-      </span>
-      <AppButton variant="icon" aria-label="Close" @click="close">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="h-5 w-5"
-        >
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </AppButton>
-    </div>
+    <AppSheetHeader title="Add custom exercise" @close="close" />
 
     <input
       v-model="draftName"
       type="text"
       placeholder="Exercise name"
-      class="w-full rounded-lg border border-line bg-surface-raised px-3 py-2 text-base text-chalk placeholder:text-mist/60 outline-none focus-visible:border-brass"
+      class="field w-full px-4 py-3"
     />
 
-    <select
-      v-model="draftMuscleGroup"
-      class="w-full rounded-lg border border-line bg-surface-raised px-3 py-2 text-base text-chalk outline-none focus-visible:border-brass"
-    >
+    <select v-model="draftMuscleGroup" class="field w-full px-4 py-3">
       <option v-for="group in MUSCLE_GROUPS" :key="group" :value="group">
         {{ label(group) }}
       </option>
     </select>
 
-    <select
-      v-model="draftEquipment"
-      class="w-full rounded-lg border border-line bg-surface-raised px-3 py-2 text-base text-chalk outline-none focus-visible:border-brass"
-    >
+    <select v-model="draftEquipment" class="field w-full px-4 py-3">
       <option v-for="equipment in EQUIPMENT_TYPES" :key="equipment" :value="equipment">
         {{ label(equipment) }}
       </option>
     </select>
 
-    <label v-if="auth.isAdmin" class="flex items-center gap-2 text-sm text-chalk">
-      <input v-model="draftAppWide" type="checkbox" class="h-4 w-4 accent-brass" />
+    <label v-if="auth.isAdmin" class="flex min-h-11 items-center gap-3 text-sm text-chalk">
+      <input v-model="draftAppWide" type="checkbox" class="h-5 w-5 accent-volt" />
       Add as app-wide exercise
     </label>
 
-    <p v-if="errorMessage" class="text-sm text-red-400">{{ errorMessage }}</p>
+    <p v-if="errorMessage" class="text-sm text-ember">{{ errorMessage }}</p>
 
     <AppButton :disabled="saving" @click="save">
       {{ saving ? 'Adding…' : 'Add exercise' }}

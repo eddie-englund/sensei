@@ -9,22 +9,34 @@
 @import '@fontsource/google-sans-code/500.css';
 @import '@fontsource/google-sans-code/600.css';
 @import '@fontsource/google-sans-code/700.css';
+@import '@fontsource/big-shoulders-display/700';
+@import '@fontsource/big-shoulders-display/800';
+@import '@fontsource/big-shoulders-display/900';
 
 @theme {
   --font-sans: 'Google Sans Flex', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Google Sans Code', ui-monospace, monospace;
+  --font-display: 'Big Shoulders Display', 'Google Sans Flex', ui-sans-serif, sans-serif;
 
-  --color-ink: #0c0e10;
-  --color-surface: #17191c;
-  --color-surface-raised: #1e2124;
-  --color-line: #2b2f33;
-  --color-chalk: #edeae2;
-  --color-mist: #8b9096;
-  --color-brass: #d9a441;
-  --color-brass-dim: #b0812f;
-  --color-ember: #e85c33;
+  /* Neutrals carry a slight green cast so they sit with the volt accent. */
+  --color-ink: #090b0a;
+  --color-surface: #131614;
+  --color-surface-raised: #1d211e;
+  --color-line: #2c322d;
+  --color-chalk: #f3f5ec;
+  --color-mist: #8f988f;
+
+  /* volt = the one signal colour: primary actions, progress, "done". */
+  --color-volt: #c8f31d;
+  --color-volt-dim: #a5cc10;
+  /* ember = errors and destructive actions only. */
+  --color-ember: #ff5a3c;
 
   --animate-plate-drop: plate-drop 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-sheet-up: sheet-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-fade-in: fade-in 180ms ease-out;
+  --animate-rise: rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-pop: pop 320ms cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
 @keyframes plate-drop {
@@ -38,6 +50,94 @@
   }
 }
 
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.7);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* Condensed display face: page titles and the weight / rep numbers. */
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+/* Small mono label above titles and sections. */
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Shared text-input look. Add size utilities (w-*, px-*, py-*) at the call site. */
+@utility field {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface-raised);
+  color: var(--color-chalk);
+  font-size: var(--text-base);
+  outline: none;
+  transition:
+    border-color 150ms,
+    box-shadow 150ms,
+    background-color 150ms;
+
+  &::placeholder {
+    color: color-mix(in oklab, var(--color-mist) 65%, transparent);
+  }
+
+  &:focus-visible {
+    border-color: var(--color-volt);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-volt) 25%, transparent);
+  }
+}
+
+@utility card {
+  border-radius: var(--radius-2xl);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+}
+
 /* dark-mode-only: fixed palette regardless of OS scheme, no light variant */
 :root {
   color-scheme: dark;
@@ -49,6 +149,13 @@ html {
 
 body {
   background-color: var(--color-ink);
+  /* A faint volt wash from the top edge so the page is not a flat black. */
+  background-image: radial-gradient(
+    120% 28rem at 50% -8rem,
+    color-mix(in oklab, var(--color-volt) 9%, transparent),
+    transparent 70%
+  );
+  background-repeat: no-repeat;
   color: var(--color-chalk);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
