@@ -341,3 +341,150 @@ describe('mesocycles/build.vue exercise reorder', () => {
     ])
   })
 })
+
+describe('mesocycles/build.vue set types and supersets', () => {
+  async function pickExercise(wrapper: ReturnType<typeof mount>, name: string) {
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Select exercise')!
+      .trigger('click')
+    const options = body.findAll('button').filter((b) => b.text() === name && b.isVisible())
+    await options[options.length - 1]!.trigger('click')
+  }
+
+  async function clickButton(wrapper: ReturnType<typeof mount>, text: string) {
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes(text))!
+      .trigger('click')
+    await flushPromises()
+  }
+
+  const setChip = (wrapper: ReturnType<typeof mount>, setNumber: number) =>
+    wrapper.find(`button[aria-label^="Set ${setNumber} type"]`)
+
+  const supersetToggles = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.findAll('button[aria-label="Superset with the next exercise"]')
+
+  it('shows one chip for each target set and saves the set types as markers', async () => {
+    const { wrapper } = await mountBuild('none')
+    await fillValidForm(wrapper)
+    await wrapper.find('input[aria-label="Target sets"]').setValue('3')
+
+    expect(wrapper.findAll('button[aria-label*=" type: "]')).toHaveLength(3)
+    expect(setChip(wrapper, 2).attributes('aria-label')).toContain('Normal')
+
+    // One press: myrep. Two presses: myrep match. Three presses: normal again.
+    await setChip(wrapper, 2).trigger('click')
+    expect(setChip(wrapper, 2).attributes('aria-label')).toContain('Myrep.')
+    await setChip(wrapper, 3).trigger('click')
+    await setChip(wrapper, 3).trigger('click')
+    expect(setChip(wrapper, 3).attributes('aria-label')).toContain('Myrep match')
+    for (let press = 0; press < 3; press++) await setChip(wrapper, 1).trigger('click')
+    expect(setChip(wrapper, 1).attributes('aria-label')).toContain('Normal')
+
+    await clickButton(wrapper, 'Save mesocycle')
+
+    expect(lastInsert['exercise_set_markers']).toEqual([
+      {
+        mesocycle_id: 'mesocycles-id',
+        exercise_id: 'e1',
+        set_number: 2,
+        marker_type: 'myrep',
+      },
+      {
+        mesocycle_id: 'mesocycles-id',
+        exercise_id: 'e1',
+        set_number: 3,
+        marker_type: 'myrep_match',
+      },
+    ])
+  })
+
+  it('does not save the type of a set that was removed', async () => {
+    const { wrapper } = await mountBuild('none')
+    await fillValidForm(wrapper)
+    await setChip(wrapper, 2).trigger('click')
+    await wrapper.find('input[aria-label="Target sets"]').setValue('1')
+
+    await clickButton(wrapper, 'Save mesocycle')
+
+    expect(lastInsert['exercise_set_markers']).toBeUndefined()
+  })
+
+  it('links two exercises as a superset and saves the group on each row', async () => {
+    const { wrapper } = await mountBuild('none')
+    await wrapper.find('#mesocycle-name').setValue('Test mesocycle')
+    await pickExercise(wrapper, 'Bench Press')
+    await clickButton(wrapper, 'Add exercise')
+    await pickExercise(wrapper, 'Lat Pulldown')
+    await clickButton(wrapper, 'Add exercise')
+    await pickExercise(wrapper, 'Bench Press')
+
+    // The last row has no next exercise: it has no toggle.
+    expect(supersetToggles(wrapper)).toHaveLength(2)
+    expect(supersetToggles(wrapper)[0]!.attributes('aria-pressed')).toBe('false')
+
+    await supersetToggles(wrapper)[0]!.trigger('click')
+    expect(supersetToggles(wrapper)[0]!.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('[data-superset]')).toHaveLength(2)
+
+    await clickButton(wrapper, 'Save mesocycle')
+
+    const exerciseRows = lastInsert['mesocycle_workout_exercises']!
+    expect(exerciseRows.slice(0, 3).map((row) => row.superset_group)).toEqual([1, 1, null])
+  })
+
+  it('removes the superset when the link is pressed again', async () => {
+    const { wrapper } = await mountBuild('none')
+    await wrapper.find('#mesocycle-name').setValue('Test mesocycle')
+    await pickExercise(wrapper, 'Bench Press')
+    await clickButton(wrapper, 'Add exercise')
+    await pickExercise(wrapper, 'Lat Pulldown')
+
+    await supersetToggles(wrapper)[0]!.trigger('click')
+    await supersetToggles(wrapper)[0]!.trigger('click')
+    expect(wrapper.findAll('[data-superset]')).toHaveLength(0)
+
+    await clickButton(wrapper, 'Save mesocycle')
+
+    const exerciseRows = lastInsert['mesocycle_workout_exercises']!
+    expect(exerciseRows.slice(0, 2).map((row) => row.superset_group)).toEqual([null, null])
+  })
+
+  it('loads the supersets and the set types of a cloned mesocycle', async () => {
+    setReadResponse('mesocycles', [{ id: 'source-1', name: 'Old block' }])
+    setReadResponse('mesocycle_weeks', [{ id: 'week-1', week_number: 1 }])
+    setReadResponse('mesocycle_workouts', [
+      { id: 'workout-1', mesocycle_week_id: 'week-1', day_number: 1, name: 'Day 1' },
+    ])
+    setReadResponse('mesocycle_workout_exercises', [
+      {
+        id: 'row-1',
+        mesocycle_workout_id: 'workout-1',
+        exercise_id: 'e1',
+        order_index: 0,
+        target_sets: 2,
+        superset_group: 1,
+      },
+      {
+        id: 'row-2',
+        mesocycle_workout_id: 'workout-1',
+        exercise_id: 'e2',
+        order_index: 1,
+        target_sets: 2,
+        superset_group: 1,
+      },
+    ])
+    setReadResponse('exercise_set_markers', [
+      { exercise_id: 'e2', set_number: 2, marker_type: 'myrep_match' },
+    ])
+
+    const { wrapper } = await mountBuild('none', { clone: 'source-1' })
+
+    expect(wrapper.findAll('[data-superset]')).toHaveLength(2)
+    expect(supersetToggles(wrapper)[0]!.attributes('aria-pressed')).toBe('true')
+    const matchChips = wrapper.findAll('button[aria-label^="Set 2 type: Myrep match"]')
+    expect(matchChips).toHaveLength(1)
+  })
+})

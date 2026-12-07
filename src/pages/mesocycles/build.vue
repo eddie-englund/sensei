@@ -1,19 +1,30 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/utils/supabase'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkoutsStore } from '@/stores/workouts'
+import type { SetMarker } from '@/stores/workouts'
 import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
 import { useDragReorder } from '@/composables/useDragReorder'
+import {
+  joinSurroundingSuperset,
+  normalizeSupersets,
+  supersetGroupNumbers,
+  toggleSupersetWithNext,
+} from '@/utils/supersets'
 
 interface BuilderExercise {
   key: string
   exerciseId: string | null
   targetSets: number
+  /** The type of each set, by position. A missing or null entry is a normal set. */
+  setTypes: (SetMarker | null)[]
+  /** Exercises of one workout with the same key form a superset. */
+  supersetKey: string | null
 }
 
 interface BuilderWorkout {
@@ -44,7 +55,13 @@ const hasIncompleteActiveMesocycle = computed(
 )
 
 function newExercise(): BuilderExercise {
-  return { key: crypto.randomUUID(), exerciseId: null, targetSets: 2 }
+  return {
+    key: crypto.randomUUID(),
+    exerciseId: null,
+    targetSets: 2,
+    setTypes: [],
+    supersetKey: null,
+  }
 }
 
 function newWorkout(): BuilderWorkout {
@@ -65,7 +82,60 @@ function addExercise(workout: BuilderWorkout) {
 
 function removeExercise(workout: BuilderWorkout, exerciseKey: string) {
   workout.exercises = workout.exercises.filter((exercise) => exercise.key !== exerciseKey)
+  normalizeSupersets(workout.exercises)
 }
+
+const SET_TYPE_CYCLE: (SetMarker | null)[] = [null, 'myrep', 'myrep_match']
+const SET_TYPE_NAME = { normal: 'Normal', myrep: 'Myrep', myrep_match: 'Myrep match' }
+const SET_TYPE_TAG = { normal: '', myrep: 'Myo', myrep_match: 'Match' }
+const SET_TYPE_CLASSES = {
+  normal: 'border border-line text-mist hover:border-chalk/50 hover:text-chalk',
+  myrep: 'border border-chalk bg-chalk font-semibold text-ink',
+  myrep_match: 'border border-chalk font-semibold text-chalk',
+}
+
+/** The number of set chips to show. The field can hold an empty or invalid value. */
+function setCount(exercise: BuilderExercise) {
+  const count = Math.floor(Number(exercise.targetSets))
+  return Number.isFinite(count) && count > 0 ? Math.min(count, 20) : 0
+}
+
+function setTypeOf(exercise: BuilderExercise, setNumber: number) {
+  return exercise.setTypes[setNumber - 1] ?? 'normal'
+}
+
+function cycleSetType(exercise: BuilderExercise, setNumber: number) {
+  const current = exercise.setTypes[setNumber - 1] ?? null
+  const next = SET_TYPE_CYCLE[(SET_TYPE_CYCLE.indexOf(current) + 1) % SET_TYPE_CYCLE.length]!
+  // Fill the gaps: an assignment after the end of the array makes a sparse array.
+  while (exercise.setTypes.length < setNumber) exercise.setTypes.push(null)
+  exercise.setTypes[setNumber - 1] = next
+}
+
+function isLinkedToNext(workout: BuilderWorkout, exerciseIndex: number) {
+  const key = workout.exercises[exerciseIndex]?.supersetKey ?? null
+  return key !== null && key === workout.exercises[exerciseIndex + 1]?.supersetKey
+}
+
+function isLinkedToPrevious(workout: BuilderWorkout, exerciseIndex: number) {
+  return exerciseIndex > 0 && isLinkedToNext(workout, exerciseIndex - 1)
+}
+
+/** Repairs the supersets of a workout after the row with `exerciseKey` was moved. */
+function settleSupersets(workout: BuilderWorkout, exerciseKey: string) {
+  const index = workout.exercises.findIndex((exercise) => exercise.key === exerciseKey)
+  joinSurroundingSuperset(workout.exercises, index)
+  normalizeSupersets(workout.exercises)
+}
+
+// A drag changes the list many times before it ends. Repair the supersets once, at the end.
+watch(draggingKey, (key, draggedKey) => {
+  if (key !== null || draggedKey === null) return
+  const workout = workouts.value.find((candidate) =>
+    candidate.exercises.some((exercise) => exercise.key === draggedKey),
+  )
+  if (workout) settleSupersets(workout, draggedKey)
+})
 
 async function moveExerciseWithKey(
   event: KeyboardEvent,
@@ -75,6 +145,7 @@ async function moveExerciseWithKey(
 ) {
   const handle = event.currentTarget as HTMLElement
   moveBy(workout.exercises, exerciseKey, offset)
+  settleSupersets(workout, exerciseKey)
   // The row moves in the DOM. Give the focus back to its handle.
   await nextTick()
   handle.focus()
@@ -115,17 +186,21 @@ async function loadStructure(options: {
     .in(options.exercisesParentColumn, workoutIds)
     .order('order_index')
 
-  const loadedWorkouts = (sourceWorkouts ?? []).map((workout: SourceRow) => ({
-    key: crypto.randomUUID(),
-    name: workout.name as string,
-    exercises: (sourceExercises ?? [])
+  const loadedWorkouts = (sourceWorkouts ?? []).map((workout: SourceRow) => {
+    const exercises: BuilderExercise[] = (sourceExercises ?? [])
       .filter((exercise: SourceRow) => exercise[options.exercisesParentColumn] === workout.id)
       .map((exercise: SourceRow) => ({
         key: crypto.randomUUID(),
         exerciseId: exercise.exercise_id as string,
         targetSets: Number(exercise.target_sets ?? 2),
-      })),
-  }))
+        setTypes: [],
+        // Templates have no superset_group column: their exercises are done alone.
+        supersetKey:
+          exercise.superset_group != null ? `${workout.id}:${exercise.superset_group}` : null,
+      }))
+    normalizeSupersets(exercises)
+    return { key: crypto.randomUUID(), name: workout.name as string, exercises }
+  })
 
   return { weekCount: (sourceWeeks ?? []).length, workouts: loadedWorkouts }
 }
@@ -171,6 +246,21 @@ async function loadFromClone(mesocycleId: string) {
     exercisesTable: 'mesocycle_workout_exercises',
     exercisesParentColumn: 'mesocycle_workout_id',
   })
+
+  // Set types are stored for each exercise of a mesocycle, not for each row.
+  const { data: markerRows } = await supabase
+    .from('exercise_set_markers')
+    .select('exercise_id, set_number, marker_type')
+    .eq('mesocycle_id', mesocycleId)
+
+  for (const row of markerRows ?? []) {
+    const setNumber = Number(row.set_number)
+    for (const exercise of result.workouts.flatMap((workout) => workout.exercises)) {
+      if (exercise.exerciseId !== row.exercise_id || setNumber > exercise.targetSets) continue
+      while (exercise.setTypes.length < setNumber) exercise.setTypes.push(null)
+      exercise.setTypes[setNumber - 1] = row.marker_type as SetMarker
+    }
+  }
 
   weekCount.value = result.weekCount
   workouts.value = result.workouts
@@ -309,11 +399,13 @@ async function persistMesocycle() {
       const weekId = weekIdByNumber.get(weekIndex + 1)
       return workouts.value.flatMap((workout, workoutIndex) => {
         const workoutId = workoutIdByKey.get(`${weekId}:${workoutIndex + 1}`)
+        const supersetGroups = supersetGroupNumbers(workout.exercises)
         return workout.exercises.map((exercise, exerciseIndex) => ({
           mesocycle_workout_id: workoutId,
           exercise_id: exercise.exerciseId,
           order_index: exerciseIndex,
           target_sets: exercise.targetSets,
+          superset_group: supersetGroups[exerciseIndex],
         }))
       })
     }).flat()
@@ -324,6 +416,31 @@ async function persistMesocycle() {
         .insert(exerciseRows)
 
       if (exercisesError) throw exercisesError
+    }
+
+    // One marker for each exercise and set number in the mesocycle. If an
+    // exercise is in the plan more than once, its first row decides.
+    const markerByKey = new Map<string, Record<string, unknown>>()
+    for (const exercise of workouts.value.flatMap((workout) => workout.exercises)) {
+      for (let setNumber = 1; setNumber <= setCount(exercise); setNumber++) {
+        const markerType = exercise.setTypes[setNumber - 1]
+        const key = `${exercise.exerciseId}:${setNumber}`
+        if (!markerType || markerByKey.has(key)) continue
+        markerByKey.set(key, {
+          mesocycle_id: mesocycleId,
+          exercise_id: exercise.exerciseId,
+          set_number: setNumber,
+          marker_type: markerType,
+        })
+      }
+    }
+
+    if (markerByKey.size > 0) {
+      const { error: markersError } = await supabase
+        .from('exercise_set_markers')
+        .insert([...markerByKey.values()])
+
+      if (markersError) throw markersError
     }
 
     router.push({ name: '/' })
@@ -374,6 +491,11 @@ async function persistMesocycle() {
           <p class="text-sm text-mist">
             These exercises repeat every week of the mesocycle, including the deload week.
           </p>
+          <p class="text-sm text-mist">
+            Tap a set number to change its type: normal, myrep, or myrep match. Tap
+            <span class="text-chalk">Superset</span> to do an exercise and the next one in
+            alternation, with no rest between them.
+          </p>
 
           <div
             v-for="(workout, workoutIndex) in workouts"
@@ -393,49 +515,115 @@ async function persistMesocycle() {
             <TransitionGroup
               tag="div"
               move-class="transition-transform duration-200"
-              class="flex flex-col gap-3"
+              class="flex flex-col"
               data-reorder-list
             >
               <div
-                v-for="exercise in workout.exercises"
+                v-for="(exercise, exerciseIndex) in workout.exercises"
                 :key="exercise.key"
                 :data-reorder-key="exercise.key"
-                class="flex items-center gap-2 rounded-xl"
+                :data-superset="exercise.supersetKey !== null ? '' : undefined"
+                class="flex gap-1.5 rounded-xl"
                 :class="
                   draggingKey === exercise.key
                     ? 'relative z-10 bg-surface-raised ring-2 ring-volt/60'
                     : ''
                 "
               >
-                <AppButton
-                  variant="ghost"
-                  aria-label="Reorder exercise. Drag, or press the up and down arrow keys."
-                  class="flex h-11 w-7 shrink-0 touch-none items-center justify-center !px-0 select-none"
-                  :class="draggingKey === exercise.key ? 'cursor-grabbing' : 'cursor-grab'"
-                  @pointerdown="startDrag($event, workout.exercises, exercise.key)"
-                  @keydown.up.prevent="moveExerciseWithKey($event, workout, exercise.key, -1)"
-                  @keydown.down.prevent="moveExerciseWithKey($event, workout, exercise.key, 1)"
-                >
-                  <svg viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5" aria-hidden="true">
-                    <circle cx="9" cy="6" r="1.6" />
-                    <circle cx="15" cy="6" r="1.6" />
-                    <circle cx="9" cy="12" r="1.6" />
-                    <circle cx="15" cy="12" r="1.6" />
-                    <circle cx="9" cy="18" r="1.6" />
-                    <circle cx="15" cy="18" r="1.6" />
-                  </svg>
-                </AppButton>
-                <ExercisePicker v-model="exercise.exerciseId" class="min-w-0 flex-1" />
-                <input
-                  v-model.number="exercise.targetSets"
-                  type="number"
-                  min="1"
-                  aria-label="Target sets"
-                  class="field display h-11 w-14 px-1 text-center text-xl tabular-nums"
+                <!-- The rail joins the rows of one superset. -->
+                <span
+                  class="w-0.5 shrink-0 transition-colors"
+                  :class="[
+                    exercise.supersetKey !== null ? 'bg-volt' : 'bg-transparent',
+                    isLinkedToPrevious(workout, exerciseIndex) ? '' : 'mt-1.5 rounded-t-full',
+                    isLinkedToNext(workout, exerciseIndex) ? '' : 'mb-1.5 rounded-b-full',
+                  ]"
+                  aria-hidden="true"
                 />
-                <AppButton variant="ghost" @click="removeExercise(workout, exercise.key)"
-                  >✕</AppButton
-                >
+
+                <div class="flex min-w-0 flex-1 flex-col gap-2 py-1.5">
+                  <div class="flex items-center gap-2">
+                    <AppButton
+                      variant="ghost"
+                      aria-label="Reorder exercise. Drag, or press the up and down arrow keys."
+                      class="flex h-11 w-7 shrink-0 touch-none items-center justify-center !px-0 select-none"
+                      :class="draggingKey === exercise.key ? 'cursor-grabbing' : 'cursor-grab'"
+                      @pointerdown="startDrag($event, workout.exercises, exercise.key)"
+                      @keydown.up.prevent="moveExerciseWithKey($event, workout, exercise.key, -1)"
+                      @keydown.down.prevent="moveExerciseWithKey($event, workout, exercise.key, 1)"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        class="h-5 w-5"
+                        aria-hidden="true"
+                      >
+                        <circle cx="9" cy="6" r="1.6" />
+                        <circle cx="15" cy="6" r="1.6" />
+                        <circle cx="9" cy="12" r="1.6" />
+                        <circle cx="15" cy="12" r="1.6" />
+                        <circle cx="9" cy="18" r="1.6" />
+                        <circle cx="15" cy="18" r="1.6" />
+                      </svg>
+                    </AppButton>
+                    <ExercisePicker v-model="exercise.exerciseId" class="min-w-0 flex-1" />
+                    <input
+                      v-model.number="exercise.targetSets"
+                      type="number"
+                      min="1"
+                      aria-label="Target sets"
+                      class="field display h-11 w-14 px-1 text-center text-xl tabular-nums"
+                    />
+                    <AppButton variant="ghost" @click="removeExercise(workout, exercise.key)"
+                      >✕</AppButton
+                    >
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-1.5 pl-9">
+                    <button
+                      v-for="setNumber in setCount(exercise)"
+                      :key="setNumber"
+                      type="button"
+                      class="eyebrow flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg px-2.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50"
+                      :class="SET_TYPE_CLASSES[setTypeOf(exercise, setNumber)]"
+                      :aria-label="`Set ${setNumber} type: ${SET_TYPE_NAME[setTypeOf(exercise, setNumber)]}. Press to change.`"
+                      @click="cycleSetType(exercise, setNumber)"
+                    >
+                      <span>{{ setNumber }}</span>
+                      <span v-if="SET_TYPE_TAG[setTypeOf(exercise, setNumber)]">{{
+                        SET_TYPE_TAG[setTypeOf(exercise, setNumber)]
+                      }}</span>
+                    </button>
+
+                    <button
+                      v-if="exerciseIndex < workout.exercises.length - 1"
+                      type="button"
+                      class="eyebrow ml-auto flex h-9 items-center gap-1.5 rounded-full px-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50"
+                      :class="
+                        isLinkedToNext(workout, exerciseIndex)
+                          ? 'bg-volt font-semibold text-ink hover:bg-volt-dim'
+                          : 'border border-dashed border-line text-mist hover:border-volt/60 hover:text-volt'
+                      "
+                      :aria-pressed="isLinkedToNext(workout, exerciseIndex)"
+                      aria-label="Superset with the next exercise"
+                      @click="toggleSupersetWithNext(workout.exercises, exerciseIndex)"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        class="h-3.5 w-3.5"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 4v16M7 15l5 5 5-5" />
+                      </svg>
+                      Superset
+                    </button>
+                  </div>
+                </div>
               </div>
             </TransitionGroup>
 
