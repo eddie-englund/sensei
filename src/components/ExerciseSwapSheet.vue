@@ -6,20 +6,27 @@ import AppButton from '@/components/AppButton.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
 
-const props = defineProps<{
-  exerciseName: string
-  currentExerciseId: string
-  hasLoggedSets: boolean
-}>()
+type SwapScope = 'week' | 'mesocycle' | 'later'
+
+const props = withDefaults(
+  defineProps<{
+    exerciseName: string
+    currentExerciseId: string
+    hasLoggedSets: boolean
+    /** Why the app recommends a swap. Adds the "later weeks only" scope. */
+    recommendation?: string | null
+  }>(),
+  { recommendation: null },
+)
 
 const emit = defineEmits<{
-  swap: [{ newExerciseId: string; scope: 'week' | 'mesocycle' }]
+  swap: [{ newExerciseId: string; scope: SwapScope }]
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
 
 const selectedExerciseId = ref<string | null>(null)
-const scope = ref<'week' | 'mesocycle'>('week')
+const scope = ref<SwapScope>('week')
 const showConfirm = ref(false)
 
 const canSwap = computed(
@@ -30,13 +37,17 @@ function close() {
   open.value = false
 }
 
-watch(open, (isOpen) => {
-  if (isOpen) {
-    selectedExerciseId.value = null
-    scope.value = 'week'
-    showConfirm.value = false
-  }
-})
+watch(
+  open,
+  (isOpen) => {
+    if (isOpen) {
+      selectedExerciseId.value = null
+      scope.value = props.recommendation ? 'later' : 'week'
+      showConfirm.value = false
+    }
+  },
+  { immediate: true },
+)
 
 function performSwap() {
   if (!selectedExerciseId.value) return
@@ -46,7 +57,8 @@ function performSwap() {
 
 function attemptSwap() {
   if (!canSwap.value) return
-  if (props.hasLoggedSets) {
+  // A swap from later weeks keeps the sets logged this week.
+  if (props.hasLoggedSets && scope.value !== 'later') {
     showConfirm.value = true
     return
   }
@@ -63,9 +75,20 @@ function confirmSwap() {
   <AppBottomSheet v-model:open="open">
     <AppSheetHeader :title="`Swap ${exerciseName}`" @close="close" />
 
+    <p
+      v-if="recommendation"
+      class="rounded-xl border border-ember/50 bg-ember/10 px-4 py-3 text-sm text-chalk"
+    >
+      {{ recommendation }}
+    </p>
+
     <ExercisePicker v-model="selectedExerciseId" />
 
     <div class="flex flex-col">
+      <label v-if="recommendation" class="flex min-h-11 items-center gap-3 text-sm text-chalk">
+        <input v-model="scope" type="radio" value="later" class="h-5 w-5 accent-volt" />
+        Later weeks only
+      </label>
       <label class="flex min-h-11 items-center gap-3 text-sm text-chalk">
         <input v-model="scope" type="radio" value="week" class="h-5 w-5 accent-volt" />
         This week only

@@ -2,6 +2,10 @@ import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { supabase } from '@/utils/supabase'
 import { useAuthStore } from '@/stores/auth'
+import { suggestSet } from '@/utils/progression/suggest'
+import { targetRir } from '@/utils/progression/rir'
+import { PROGRESSION_CONFIG } from '@/utils/progression/config'
+import type { JointPainRating, MuscleGroup } from '@/utils/progression/types'
 
 type Row = Record<string, unknown>
 
@@ -9,6 +13,7 @@ interface SetRow {
   set_number: number
   weight: number | null
   reps: number | null
+  rir?: number | null
   completed_at: string | null
   skipped_at: string | null
 }
@@ -71,6 +76,10 @@ export interface SetViewModel {
   repsPlaceholder: number | null
   repsPrefill: number | null
   marker: SetMarker | null
+  /** Reps in reserve recorded for the set. */
+  rir: number | null
+  /** The weight prefill is the reference weight plus one increment. */
+  weightIncreased: boolean
 }
 
 export interface ExerciseNote {
@@ -82,9 +91,13 @@ export interface ExerciseDetail {
   id: string
   exerciseId: string
   name: string
+  orderIndex: number
   targetSets: number
   sets: SetViewModel[]
   note: ExerciseNote | null
+  muscleGroup: MuscleGroup | null
+  secondaryMuscleGroups: MuscleGroup[]
+  jointPain: JointPainRating | null
 }
 
 export interface WorkoutDetail {
@@ -94,6 +107,8 @@ export interface WorkoutDetail {
   name: string
   weekNumber: number
   isDeload: boolean
+  /** Target reps in reserve for this week, null in a deload week or when unknown. */
+  targetRir: number | null
   complete: boolean
   exercises: ExerciseDetail[]
 }
@@ -414,9 +429,10 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       .select(
         `
         id, exercise_id, order_index, target_sets,
-        exercises ( name ),
-        workout_sets ( set_number, weight, reps, completed_at, skipped_at ),
-        exercise_week_notes ( content )
+        exercises ( name, muscle_group, secondary_muscle_groups ),
+        workout_sets ( set_number, weight, reps, rir, completed_at, skipped_at ),
+        exercise_week_notes ( content ),
+        exercise_feedback ( joint_pain )
       `,
       )
       .eq('mesocycle_workout_id', workoutId)
@@ -426,7 +442,21 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       exercises: Row
       workout_sets: SetRow[]
       exercise_week_notes: WeekNoteRow | null
+      exercise_feedback?: { joint_pain: JointPainRating } | null
     })[]
+
+    const { data: weekRows } = await supabase
+      .from('mesocycle_weeks')
+      .select('week_number, is_deload')
+      .eq('mesocycle_id', mesocycleId)
+    const trainingWeekCount = Array.isArray(weekRows)
+      ? weekRows.filter((row) => !row.is_deload).length
+      : 0
+    const currentTargetRir = targetRir(weekNumber, trainingWeekCount, isDeload)
+    // Week 1 of a cloned mesocycle refers to the last training week of the source,
+    // which ran at the end of its RIR ramp.
+    const referenceTargetRir =
+      weekNumber > 1 ? targetRir(weekNumber - 1, trainingWeekCount) : PROGRESSION_CONFIG.endRir
 
     const exerciseIds = [...new Set(exercises.map((exercise) => exercise.exercise_id as string))]
 
@@ -475,7 +505,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       if (refWorkout) {
         const { data: refExerciseRows } = await supabase
           .from('mesocycle_workout_exercises')
-          .select('order_index, workout_sets ( set_number, weight, reps, completed_at )')
+          .select('order_index, workout_sets ( set_number, weight, reps, rir, completed_at )')
           .eq('mesocycle_workout_id', refWorkout.id)
 
         for (const refExercise of (refExerciseRows ?? []) as unknown as (Row & {
@@ -512,15 +542,24 @@ export const useWorkoutsStore = defineStore('workouts', () => {
           const logged = loggedByNumber.get(setNumber)
           const reference = referenceSets?.get(setNumber)
           const marker = markerByExerciseAndSet.get(`${exerciseId}:${setNumber}`) ?? null
+          const suggestion = logged
+            ? null
+            : suggestSet(
+                reference
+                  ? { weight: reference.weight, reps: reference.reps, rir: reference.rir ?? null }
+                  : undefined,
+                referenceTargetRir,
+              )
           return {
             setNumber,
             weight: logged?.weight ?? null,
             reps: logged?.reps ?? null,
             completedAt: logged?.completed_at ?? null,
             skippedAt: logged?.skipped_at ?? null,
-            weightPrefill: logged ? null : (reference?.weight ?? null),
-            repsPlaceholder:
-              logged || !reference || reference.reps === null ? null : reference.reps + 1,
+            weightPrefill: suggestion?.weightPrefill ?? null,
+            repsPlaceholder: suggestion?.repsPlaceholder ?? null,
+            weightIncreased: suggestion?.weightIncreased ?? false,
+            rir: logged?.rir ?? null,
             repsPrefill:
               marker === 'myrep_match' && !logged && reference?.reps != null
                 ? reference.reps
@@ -542,9 +581,14 @@ export const useWorkoutsStore = defineStore('workouts', () => {
         id: exercise.id as string,
         exerciseId,
         name: exercise.exercises.name as string,
+        orderIndex,
         targetSets,
         sets,
         note,
+        muscleGroup: (exercise.exercises.muscle_group as MuscleGroup | undefined) ?? null,
+        secondaryMuscleGroups:
+          (exercise.exercises.secondary_muscle_groups as MuscleGroup[] | undefined) ?? [],
+        jointPain: exercise.exercise_feedback?.joint_pain ?? null,
       }
     })
 
@@ -555,6 +599,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       name: workoutRow.name,
       weekNumber,
       isDeload,
+      targetRir: currentTargetRir,
       complete: exercises.every((exercise) =>
         isExerciseComplete({
           id: exercise.id as string,
@@ -680,6 +725,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     setNumber: number
     weight: number
     reps: number
+    rir?: number | null
   }) {
     const { error } = await supabase.from('workout_sets').upsert(
       {
@@ -687,6 +733,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
         set_number: input.setNumber,
         weight: input.weight,
         reps: input.reps,
+        rir: input.rir ?? null,
         completed_at: new Date().toISOString(),
       },
       { onConflict: 'mesocycle_workout_exercise_id,set_number' },
@@ -945,7 +992,8 @@ export const useWorkoutsStore = defineStore('workouts', () => {
   async function swapExercise(input: {
     mesocycleWorkoutExerciseId: string
     newExerciseId: string
-    scope: 'week' | 'mesocycle'
+    /** week: this week only. mesocycle: this week and later. later: later weeks only. */
+    scope: 'week' | 'mesocycle' | 'later'
   }) {
     const { data: current } = await supabase
       .from('mesocycle_workout_exercises')
@@ -965,7 +1013,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
 
     let targetIds = [input.mesocycleWorkoutExerciseId]
 
-    if (input.scope === 'mesocycle') {
+    if (input.scope !== 'week') {
       const workout = current.mesocycle_workouts as unknown as Row
       const week = workout.mesocycle_weeks as unknown as Row
 
@@ -988,7 +1036,10 @@ export const useWorkoutsStore = defineStore('workouts', () => {
         .eq('mesocycle_workouts.mesocycle_weeks.mesocycle_id', week.mesocycle_id as string)
         .gte('mesocycle_workouts.mesocycle_weeks.week_number', week.week_number as number)
 
-      targetIds = (laterRows ?? []).map((row) => row.id as string)
+      targetIds = (laterRows ?? [])
+        .map((row) => row.id as string)
+        .filter((id) => input.scope === 'mesocycle' || id !== input.mesocycleWorkoutExerciseId)
+      if (targetIds.length === 0) return { error: null }
     }
 
     const { error: deleteError } = await supabase

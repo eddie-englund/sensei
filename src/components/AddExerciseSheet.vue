@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useExercisesStore, type Exercise } from '@/stores/exercises'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
@@ -46,6 +46,21 @@ const exercisesStore = useExercisesStore()
 const draftName = ref('')
 const draftMuscleGroup = ref<string>(MUSCLE_GROUPS[0])
 const draftEquipment = ref<string>(EQUIPMENT_TYPES[0])
+const draftSecondary = ref<string[]>([])
+
+const secondaryOptions = computed(() =>
+  MUSCLE_GROUPS.filter((group) => group !== draftMuscleGroup.value),
+)
+
+watch(draftMuscleGroup, (primary) => {
+  draftSecondary.value = draftSecondary.value.filter((group) => group !== primary)
+})
+
+function toggleSecondary(group: string) {
+  draftSecondary.value = draftSecondary.value.includes(group)
+    ? draftSecondary.value.filter((item) => item !== group)
+    : [...draftSecondary.value, group]
+}
 const draftAppWide = ref(false)
 const saving = ref(false)
 const errorMessage = ref('')
@@ -55,6 +70,7 @@ watch(open, (isOpen) => {
     draftName.value = ''
     draftMuscleGroup.value = MUSCLE_GROUPS[0]
     draftEquipment.value = EQUIPMENT_TYPES[0]
+    draftSecondary.value = []
     draftAppWide.value = false
     errorMessage.value = ''
   }
@@ -79,6 +95,7 @@ async function save() {
   const { data, error } = await exercisesStore.createExercise({
     name,
     muscleGroup: draftMuscleGroup.value,
+    secondaryMuscleGroups: draftSecondary.value,
     equipment: draftEquipment.value,
     createdBy: appWide ? null : auth.user!.id,
     isCustom: !appWide,
@@ -112,6 +129,27 @@ async function save() {
         {{ label(group) }}
       </option>
     </select>
+
+    <fieldset class="flex flex-col gap-2">
+      <legend class="eyebrow mb-2 text-mist">Also trains (counts as half a set)</legend>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="group in secondaryOptions"
+          :key="group"
+          type="button"
+          :aria-pressed="draftSecondary.includes(group)"
+          class="min-h-9 rounded-full border px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50"
+          :class="
+            draftSecondary.includes(group)
+              ? 'border-volt bg-volt/15 text-volt'
+              : 'border-line text-mist hover:border-volt/50 hover:text-chalk'
+          "
+          @click="toggleSecondary(group)"
+        >
+          {{ label(group) }}
+        </button>
+      </div>
+    </fieldset>
 
     <select v-model="draftEquipment" class="field w-full px-4 py-3">
       <option v-for="equipment in EQUIPMENT_TYPES" :key="equipment" :value="equipment">
