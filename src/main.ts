@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 
 import './assets/main.css'
@@ -15,3 +15,12 @@ await authStore.init()
 
 app.use(router)
 app.mount('#app')
+
+// The router guard runs only on navigation. When the session ends on a page (sign-out, or a
+// refresh token that the server refuses), go to the login page immediately.
+watch(
+  () => authStore.isAuthenticated,
+  (signedIn) => {
+    if (!signedIn) router.replace({ name: '/login' })
+  },
+)

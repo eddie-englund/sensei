@@ -23,6 +23,13 @@ export const useAuthStore = defineStore('auth', () => {
     isAdmin.value = data?.is_admin ?? false
   }
 
+  // The auth listener sets the session later. Callers navigate immediately after sign-in, and
+  // the router guard must see the session and the admin flag at that time.
+  async function applySession(newSession: Session | null) {
+    session.value = newSession
+    await fetchIsAdmin(newSession?.user.id)
+  }
+
   async function init() {
     const { data } = await supabase.auth.getSession()
     session.value = data.session
@@ -46,9 +53,34 @@ export const useAuthStore = defineStore('auth', () => {
     return { error }
   }
 
+  /** Signs in with the code from the sign-in email. */
+  async function verifyEmailCode(email: string, code: string) {
+    const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' })
+    if (!error) await applySession(data.session)
+
+    return { error }
+  }
+
+  async function signInWithPasskey(captchaToken?: string) {
+    const { data, error } = await supabase.auth.signInWithPasskey({ options: { captchaToken } })
+    if (!error) await applySession(data.session)
+
+    return { error }
+  }
+
   async function signOut() {
     await supabase.auth.signOut()
   }
 
-  return { session, user, isAuthenticated, isAdmin, init, signInWithOtp, signOut }
+  return {
+    session,
+    user,
+    isAuthenticated,
+    isAdmin,
+    init,
+    signInWithOtp,
+    verifyEmailCode,
+    signInWithPasskey,
+    signOut,
+  }
 })
