@@ -5,7 +5,14 @@ import { useAuthStore } from '../stores/auth'
 
 type AuthStateCallback = (event: string, session: unknown) => void
 
-const { getSession, onAuthStateChange, profilesSelect } = vi.hoisted(() => ({
+const { getSession, onAuthStateChange, profilesSelect, signInWithOtp } = vi.hoisted(() => ({
+  signInWithOtp:
+    vi.fn<
+      (credentials: {
+        email: string
+        options: { emailRedirectTo: string; captchaToken?: string }
+      }) => Promise<{ error: null }>
+    >(),
   getSession: vi.fn<() => Promise<{ data: { session: unknown } }>>(),
   onAuthStateChange: vi.fn<(callback: AuthStateCallback) => void>(),
   profilesSelect: vi.fn<(id: string) => Promise<{ data: { is_admin: boolean } | null }>>(),
@@ -16,6 +23,7 @@ vi.mock('@/utils/supabase', () => ({
     auth: {
       getSession,
       onAuthStateChange,
+      signInWithOtp,
     },
     from: (table: string) => {
       if (table !== 'profiles') throw new Error(`unexpected table ${table}`)
@@ -34,6 +42,36 @@ afterEach(() => {
   getSession.mockReset()
   onAuthStateChange.mockReset()
   profilesSelect.mockReset()
+  signInWithOtp.mockReset()
+})
+
+describe('auth store signInWithOtp', () => {
+  it('sends the captcha token to Supabase Auth', async () => {
+    signInWithOtp.mockResolvedValue({ error: null })
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+
+    const { error } = await auth.signInWithOtp('lifter@example.com', 'token-1')
+
+    expect(error).toBeNull()
+    expect(signInWithOtp).toHaveBeenCalledWith({
+      email: 'lifter@example.com',
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        captchaToken: 'token-1',
+      },
+    })
+  })
+
+  it('sends no captcha token when there is none', async () => {
+    signInWithOtp.mockResolvedValue({ error: null })
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+
+    await auth.signInWithOtp('lifter@example.com')
+
+    expect(signInWithOtp.mock.calls[0]![0].options.captchaToken).toBeUndefined()
+  })
 })
 
 describe('auth store isAdmin', () => {

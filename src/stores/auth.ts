@@ -34,11 +34,12 @@ export const useAuthStore = defineStore('auth', () => {
     })
   }
 
-  async function signInWithOtp(email: string) {
+  async function signInWithOtp(email: string, captchaToken?: string) {
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
         emailRedirectTo: `${window.location.origin}/auth/callback`,
+        captchaToken,
       },
     })
 
