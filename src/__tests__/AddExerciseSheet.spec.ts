@@ -3,6 +3,7 @@ import { mount, DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-uti
 import { createPinia } from 'pinia'
 import AddExerciseSheet from '../components/AddExerciseSheet.vue'
 import { useAuthStore } from '../stores/auth'
+import type { Exercise } from '../stores/exercises'
 
 const { insertMock, selectMock, singleMock } = vi.hoisted(() => ({
   insertMock: vi.fn<(row: unknown) => void>(),
@@ -36,7 +37,15 @@ afterEach(() => {
   singleMock.mockReset()
 })
 
-function mountSheet({ open, isAdmin = false }: { open: boolean; isAdmin?: boolean }) {
+function mountSheet({
+  open,
+  isAdmin = false,
+  exercise = null,
+}: {
+  open: boolean
+  isAdmin?: boolean
+  exercise?: Exercise | null
+}) {
   const pinia = createPinia()
   const auth = useAuthStore(pinia)
   // @ts-expect-error partial session is enough for auth.user.id in this test
@@ -45,7 +54,7 @@ function mountSheet({ open, isAdmin = false }: { open: boolean; isAdmin?: boolea
 
   const wrapper = mount(AddExerciseSheet, {
     global: { plugins: [pinia] },
-    props: { open },
+    props: { open, exercise },
   })
   activeWrapper = wrapper
   return wrapper
@@ -148,5 +157,35 @@ describe('AddExerciseSheet', () => {
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({ muscle_group: 'chest', secondary_muscle_groups: ['triceps'] }),
     )
+  })
+
+  it('opens in edit mode with the exercise filled in and no app-wide option', async () => {
+    const wrapper = mountSheet({
+      open: false,
+      isAdmin: true,
+      exercise: {
+        id: 'e-1',
+        name: 'Dips',
+        muscle_group: 'chest',
+        equipment: 'bodyweight',
+        secondary_muscle_groups: ['triceps'],
+        created_by: null,
+      },
+    })
+    await wrapper.setProps({ open: true })
+
+    expect(body.text()).toContain('Edit exercise')
+    expect(body.find<HTMLInputElement>('input[type="text"]').element.value).toBe('Dips')
+    expect(body.find<HTMLSelectElement>('select[aria-label="Equipment"]').element.value).toBe(
+      'bodyweight',
+    )
+    expect(
+      body
+        .findAll('button[aria-pressed]')
+        .find((b) => b.text() === 'Triceps')!
+        .attributes('aria-pressed'),
+    ).toBe('true')
+    expect(body.text()).not.toContain('Add as app-wide exercise')
+    expect(body.text()).toContain('Delete exercise')
   })
 })

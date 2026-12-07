@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
 import AppSheetAction from '@/components/AppSheetAction.vue'
@@ -6,9 +7,15 @@ import AppSheetHeader from '@/components/AppSheetHeader.vue'
 
 const open = defineModel<boolean>('open', { default: false })
 const auth = useAuthStore()
+const router = useRouter()
 
 function close() {
   open.value = false
+}
+
+function goToExercises() {
+  close()
+  router.push({ name: '/exercises' })
 }
 
 function signOut() {
@@ -25,6 +32,22 @@ function signOut() {
       <p class="eyebrow text-mist">Signed in as</p>
       <p class="truncate text-base text-chalk">{{ auth.user?.email }}</p>
     </div>
+
+    <AppSheetAction @click="goToExercises">
+      Exercises
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="h-4 w-4 shrink-0 text-mist"
+        aria-hidden="true"
+      >
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </AppSheetAction>
 
     <AppSheetAction tone="danger" @click="signOut">Sign out</AppSheetAction>
   </AppBottomSheet>

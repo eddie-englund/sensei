@@ -98,6 +98,7 @@ describe('activeNavSection', () => {
     expect(activeNavSection('/workouts/list')).toBe('workouts')
     expect(activeNavSection('/mesocycles/plan')).toBe('plan')
     expect(activeNavSection('/mesocycles/templates/build')).toBe('plan')
+    expect(activeNavSection('/exercises')).toBe('exercises')
     expect(activeNavSection('/login')).toBeNull()
     expect(activeNavSection(undefined)).toBeNull()
   })

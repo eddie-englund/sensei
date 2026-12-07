@@ -11,7 +11,8 @@ export interface FakeDb {
   unique: Record<string, string[][]>
   selectOverride: Record<string, (filters: { column: string; value: unknown }[]) => unknown>
   calls: { table: string; op: string; payload?: unknown }[]
-  failOn: { table: string; op: string } | null
+  /** Makes one operation fail. `code` is the Postgres or PostgREST error code. */
+  failOn: { table: string; op: string; code?: string } | null
 }
 
 export function createFakeDb(): FakeDb {
@@ -42,7 +43,7 @@ export function createFakeClient(db: FakeDb) {
     function run(): { data: unknown; error: { message: string; code?: string } | null } {
       db.calls.push({ table, op, payload })
       if (db.failOn && db.failOn.table === table && db.failOn.op === op) {
-        return { data: null, error: { message: `${table} ${op} failed` } }
+        return { data: null, error: { message: `${table} ${op} failed`, code: db.failOn.code } }
       }
 
       if (op === 'select') {
@@ -79,11 +80,15 @@ export function createFakeClient(db: FakeDb) {
       const matched = rows().filter((row) => filters.every((filter) => filter(row)))
       if (op === 'update') {
         for (const row of matched) Object.assign(row, payload)
-        return { data: null, error: null }
+      } else {
+        db.tables[table] = rows().filter((row) => !matched.includes(row))
       }
-
-      db.tables[table] = rows().filter((row) => !matched.includes(row))
-      return { data: null, error: null }
+      if (!returnRows) return { data: null, error: null }
+      if (!single) return { data: matched, error: null }
+      // PostgREST answers .single() with PGRST116 when no row comes back
+      return matched[0]
+        ? { data: matched[0], error: null }
+        : { data: null, error: { message: 'no rows', code: 'PGRST116' } }
     }
 
     const chain: Record<string, unknown> = {

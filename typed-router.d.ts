@@ -45,6 +45,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/exercises': RouteRecordInfo<
+      '/exercises',
+      '/exercises',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/login': RouteRecordInfo<
       '/login',
       '/login',
@@ -111,6 +118,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/auth/callback.vue': {
       routes:
         | '/auth/callback'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/exercises.vue': {
+      routes:
+        | '/exercises'
       views:
         | never
       pathParamNames:
