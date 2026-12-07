@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/utils/supabase'
 import { useAuthStore } from '@/stores/auth'
@@ -8,6 +8,7 @@ import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
+import { useDragReorder } from '@/composables/useDragReorder'
 
 interface BuilderExercise {
   key: string
@@ -36,6 +37,8 @@ const saving = ref(false)
 const errorMessage = ref('')
 const showReplaceConfirm = ref(false)
 
+const { draggingKey, startDrag, moveBy } = useDragReorder()
+
 const hasIncompleteActiveMesocycle = computed(
   () => workoutsStore.activeMesocycle !== null && !workoutsStore.currentWorkout.mesocycleComplete,
 )
@@ -62,6 +65,19 @@ function addExercise(workout: BuilderWorkout) {
 
 function removeExercise(workout: BuilderWorkout, exerciseKey: string) {
   workout.exercises = workout.exercises.filter((exercise) => exercise.key !== exerciseKey)
+}
+
+async function moveExerciseWithKey(
+  event: KeyboardEvent,
+  workout: BuilderWorkout,
+  exerciseKey: string,
+  offset: number,
+) {
+  const handle = event.currentTarget as HTMLElement
+  moveBy(workout.exercises, exerciseKey, offset)
+  // The row moves in the DOM. Give the focus back to its handle.
+  await nextTick()
+  handle.focus()
 }
 
 async function loadStructure(options: {
@@ -374,23 +390,54 @@ async function persistMesocycle() {
               <AppButton variant="ghost" @click="removeWorkout(workout.key)">Remove</AppButton>
             </div>
 
-            <div
-              v-for="exercise in workout.exercises"
-              :key="exercise.key"
-              class="flex items-center gap-2"
+            <TransitionGroup
+              tag="div"
+              move-class="transition-transform duration-200"
+              class="flex flex-col gap-3"
+              data-reorder-list
             >
-              <ExercisePicker v-model="exercise.exerciseId" class="min-w-0 flex-1" />
-              <input
-                v-model.number="exercise.targetSets"
-                type="number"
-                min="1"
-                aria-label="Target sets"
-                class="field display h-11 w-14 px-1 text-center text-xl tabular-nums"
-              />
-              <AppButton variant="ghost" @click="removeExercise(workout, exercise.key)"
-                >✕</AppButton
+              <div
+                v-for="exercise in workout.exercises"
+                :key="exercise.key"
+                :data-reorder-key="exercise.key"
+                class="flex items-center gap-2 rounded-xl"
+                :class="
+                  draggingKey === exercise.key
+                    ? 'relative z-10 bg-surface-raised ring-2 ring-volt/60'
+                    : ''
+                "
               >
-            </div>
+                <AppButton
+                  variant="ghost"
+                  aria-label="Reorder exercise. Drag, or press the up and down arrow keys."
+                  class="flex h-11 w-7 shrink-0 touch-none items-center justify-center !px-0 select-none"
+                  :class="draggingKey === exercise.key ? 'cursor-grabbing' : 'cursor-grab'"
+                  @pointerdown="startDrag($event, workout.exercises, exercise.key)"
+                  @keydown.up.prevent="moveExerciseWithKey($event, workout, exercise.key, -1)"
+                  @keydown.down.prevent="moveExerciseWithKey($event, workout, exercise.key, 1)"
+                >
+                  <svg viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5" aria-hidden="true">
+                    <circle cx="9" cy="6" r="1.6" />
+                    <circle cx="15" cy="6" r="1.6" />
+                    <circle cx="9" cy="12" r="1.6" />
+                    <circle cx="15" cy="12" r="1.6" />
+                    <circle cx="9" cy="18" r="1.6" />
+                    <circle cx="15" cy="18" r="1.6" />
+                  </svg>
+                </AppButton>
+                <ExercisePicker v-model="exercise.exerciseId" class="min-w-0 flex-1" />
+                <input
+                  v-model.number="exercise.targetSets"
+                  type="number"
+                  min="1"
+                  aria-label="Target sets"
+                  class="field display h-11 w-14 px-1 text-center text-xl tabular-nums"
+                />
+                <AppButton variant="ghost" @click="removeExercise(workout, exercise.key)"
+                  >✕</AppButton
+                >
+              </div>
+            </TransitionGroup>
 
             <AppButton variant="secondary" @click="addExercise(workout)">Add exercise</AppButton>
           </div>
