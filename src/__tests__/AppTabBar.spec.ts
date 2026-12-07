@@ -13,6 +13,7 @@ function createTestRouter() {
       { path: '/mesocycles/plan', name: '/mesocycles/plan', component: { template: '<div />' } },
       { path: '/workouts/list', name: '/workouts/list', component: { template: '<div />' } },
       { path: '/workouts/:id', name: '/workouts/[id]', component: { template: '<div />' } },
+      { path: '/exercises', name: '/exercises', component: { template: '<div />' } },
     ],
   })
 }
@@ -90,5 +91,24 @@ describe('AppTabBar', () => {
 
     expect(signOutSpy).toHaveBeenCalled()
     expect(body.find('section').exists()).toBe(false)
+  })
+
+  it('opens the exercise library from the account sheet', async () => {
+    const { wrapper, router } = await mountTabBar()
+    const pushSpy = vi.spyOn(router, 'push')
+
+    await tab(wrapper, 'Account').trigger('click')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Exercises')!
+      .trigger('click')
+
+    expect(pushSpy).toHaveBeenCalledWith({ name: '/exercises' })
+    expect(body.find('section').exists()).toBe(false)
+  })
+
+  it('marks the Account tab as active on the exercise library', async () => {
+    const { wrapper } = await mountTabBar('/exercises')
+    expect(tab(wrapper, 'Account').attributes('aria-current')).toBe('page')
   })
 })

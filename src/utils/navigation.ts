@@ -1,4 +1,4 @@
-export type NavSection = 'today' | 'workouts' | 'plan'
+export type NavSection = 'today' | 'workouts' | 'plan' | 'exercises'
 
 /** Maps a route name to the navigation entry that must show as active. */
 export function activeNavSection(routeName: unknown): NavSection | null {
@@ -6,5 +6,6 @@ export function activeNavSection(routeName: unknown): NavSection | null {
   if (name === '/' || name === '/workouts/[id]') return 'today'
   if (name === '/workouts/list') return 'workouts'
   if (name.startsWith('/mesocycles/')) return 'plan'
+  if (name === '/exercises') return 'exercises'
   return null
 }

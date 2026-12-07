@@ -12,6 +12,7 @@ function createTestRouter() {
       { path: '/', name: '/', component: { template: '<div />' } },
       { path: '/mesocycles/plan', name: '/mesocycles/plan', component: { template: '<div />' } },
       { path: '/workouts/list', name: '/workouts/list', component: { template: '<div />' } },
+      { path: '/exercises', name: '/exercises', component: { template: '<div />' } },
     ],
   })
 }
@@ -82,6 +83,20 @@ describe('AppNavLinks', () => {
       .trigger('click')
 
     expect(signOutSpy).toHaveBeenCalled()
+    expect(wrapper.emitted('navigate')).toHaveLength(1)
+  })
+
+  it('navigates to the exercise library and emits navigate', async () => {
+    const router = createTestRouter()
+    const pushSpy = vi.spyOn(router, 'push')
+    const wrapper = mount(AppNavLinks, { global: { plugins: [createPinia(), router] } })
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Exercises')!
+      .trigger('click')
+
+    expect(pushSpy).toHaveBeenCalledWith({ name: '/exercises' })
     expect(wrapper.emitted('navigate')).toHaveLength(1)
   })
 })

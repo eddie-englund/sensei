@@ -2,46 +2,24 @@
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useExercisesStore, type Exercise } from '@/stores/exercises'
+import { EQUIPMENT_TYPES, MUSCLE_GROUPS, optionLabel as label } from '@/utils/exerciseOptions'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
 import AppSheetHeader from '@/components/AppSheetHeader.vue'
+import AppSheetAction from '@/components/AppSheetAction.vue'
 import AppButton from '@/components/AppButton.vue'
+import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 
-const MUSCLE_GROUPS = [
-  'chest',
-  'back',
-  'shoulders',
-  'biceps',
-  'triceps',
-  'quads',
-  'hamstrings',
-  'glutes',
-  'calves',
-  'abs',
-  'forearms',
-] as const
+/** Give an exercise to edit it. Without one, the sheet adds a new exercise. */
+const props = withDefaults(defineProps<{ exercise?: Exercise | null }>(), { exercise: null })
 
-const EQUIPMENT_TYPES = [
-  'free-weight',
-  'cable',
-  'machine',
-  'bodyweight',
-  'bodyweight-loadable',
-  'other',
-] as const
-
-function label(value: string) {
-  return value
-    .split('-')
-    .map((word) => word[0]!.toUpperCase() + word.slice(1))
-    .join(' ')
-}
-
-const emit = defineEmits<{ created: [Exercise] }>()
+const emit = defineEmits<{ created: [Exercise]; updated: [Exercise]; deleted: [string] }>()
 
 const open = defineModel<boolean>('open', { default: false })
 
 const auth = useAuthStore()
 const exercisesStore = useExercisesStore()
+
+const isEdit = computed(() => props.exercise !== null)
 
 const draftName = ref('')
 const draftMuscleGroup = ref<string>(MUSCLE_GROUPS[0])
@@ -64,15 +42,18 @@ function toggleSecondary(group: string) {
 const draftAppWide = ref(false)
 const saving = ref(false)
 const errorMessage = ref('')
+const confirmDeleteOpen = ref(false)
 
 watch(open, (isOpen) => {
   if (isOpen) {
-    draftName.value = ''
-    draftMuscleGroup.value = MUSCLE_GROUPS[0]
-    draftEquipment.value = EQUIPMENT_TYPES[0]
-    draftSecondary.value = []
+    const exercise = props.exercise
+    draftName.value = exercise?.name ?? ''
+    draftMuscleGroup.value = exercise?.muscle_group ?? MUSCLE_GROUPS[0]
+    draftEquipment.value = exercise?.equipment ?? EQUIPMENT_TYPES[0]
+    draftSecondary.value = [...(exercise?.secondary_muscle_groups ?? [])]
     draftAppWide.value = false
     errorMessage.value = ''
+    confirmDeleteOpen.value = false
   }
 })
 
@@ -87,16 +68,31 @@ async function save() {
     return
   }
 
-  const appWide = auth.isAdmin && draftAppWide.value
-
-  saving.value = true
-  errorMessage.value = ''
-
-  const { data, error } = await exercisesStore.createExercise({
+  const input = {
     name,
     muscleGroup: draftMuscleGroup.value,
     secondaryMuscleGroups: draftSecondary.value,
     equipment: draftEquipment.value,
+  }
+
+  saving.value = true
+  errorMessage.value = ''
+
+  if (props.exercise) {
+    const { data, error } = await exercisesStore.updateExercise(props.exercise.id, input)
+    saving.value = false
+    if (error) {
+      errorMessage.value = error.message
+      return
+    }
+    emit('updated', data)
+    close()
+    return
+  }
+
+  const appWide = auth.isAdmin && draftAppWide.value
+  const { data, error } = await exercisesStore.createExercise({
+    ...input,
     createdBy: appWide ? null : auth.user!.id,
     isCustom: !appWide,
   })
@@ -111,61 +107,106 @@ async function save() {
   emit('created', data)
   close()
 }
+
+async function confirmDelete() {
+  confirmDeleteOpen.value = false
+  if (!props.exercise) return
+
+  const id = props.exercise.id
+  saving.value = true
+  errorMessage.value = ''
+  const { error } = await exercisesStore.deleteExercise(id)
+  saving.value = false
+
+  if (error) {
+    errorMessage.value = error.message
+    return
+  }
+
+  emit('deleted', id)
+  close()
+}
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open">
-    <AppSheetHeader title="Add custom exercise" @close="close" />
+    <AppSheetHeader :title="isEdit ? 'Edit exercise' : 'Add custom exercise'" @close="close" />
 
-    <input
-      v-model="draftName"
-      type="text"
-      placeholder="Exercise name"
-      class="field w-full px-4 py-3"
-    />
+    <div class="-mx-5 flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-1">
+      <input
+        v-model="draftName"
+        type="text"
+        placeholder="Exercise name"
+        aria-label="Exercise name"
+        class="field w-full px-4 py-3"
+      />
 
-    <select v-model="draftMuscleGroup" class="field w-full px-4 py-3">
-      <option v-for="group in MUSCLE_GROUPS" :key="group" :value="group">
-        {{ label(group) }}
-      </option>
-    </select>
-
-    <fieldset class="flex flex-col gap-2">
-      <legend class="eyebrow mb-2 text-mist">Also trains (counts as half a set)</legend>
-      <div class="flex flex-wrap gap-2">
-        <button
-          v-for="group in secondaryOptions"
-          :key="group"
-          type="button"
-          :aria-pressed="draftSecondary.includes(group)"
-          class="min-h-9 rounded-full border px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50"
-          :class="
-            draftSecondary.includes(group)
-              ? 'border-volt bg-volt/15 text-volt'
-              : 'border-line text-mist hover:border-volt/50 hover:text-chalk'
-          "
-          @click="toggleSecondary(group)"
-        >
+      <select v-model="draftMuscleGroup" aria-label="Muscle group" class="field w-full px-4 py-3">
+        <option v-for="group in MUSCLE_GROUPS" :key="group" :value="group">
           {{ label(group) }}
-        </button>
-      </div>
-    </fieldset>
+        </option>
+      </select>
 
-    <select v-model="draftEquipment" class="field w-full px-4 py-3">
-      <option v-for="equipment in EQUIPMENT_TYPES" :key="equipment" :value="equipment">
-        {{ label(equipment) }}
-      </option>
-    </select>
+      <fieldset class="flex flex-col gap-2">
+        <legend class="eyebrow mb-2 text-mist">Also trains (counts as half a set)</legend>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="group in secondaryOptions"
+            :key="group"
+            type="button"
+            :aria-pressed="draftSecondary.includes(group)"
+            class="min-h-9 rounded-full border px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50"
+            :class="
+              draftSecondary.includes(group)
+                ? 'border-volt bg-volt/15 text-volt'
+                : 'border-line text-mist hover:border-volt/50 hover:text-chalk'
+            "
+            @click="toggleSecondary(group)"
+          >
+            {{ label(group) }}
+          </button>
+        </div>
+      </fieldset>
 
-    <label v-if="auth.isAdmin" class="flex min-h-11 items-center gap-3 text-sm text-chalk">
-      <input v-model="draftAppWide" type="checkbox" class="h-5 w-5 accent-volt" />
-      Add as app-wide exercise
-    </label>
+      <select v-model="draftEquipment" aria-label="Equipment" class="field w-full px-4 py-3">
+        <option v-for="equipment in EQUIPMENT_TYPES" :key="equipment" :value="equipment">
+          {{ label(equipment) }}
+        </option>
+      </select>
 
-    <p v-if="errorMessage" class="text-sm text-ember">{{ errorMessage }}</p>
+      <label
+        v-if="auth.isAdmin && !isEdit"
+        class="flex min-h-11 items-center gap-3 text-sm text-chalk"
+      >
+        <input v-model="draftAppWide" type="checkbox" class="h-5 w-5 accent-volt" />
+        Add as app-wide exercise
+      </label>
+    </div>
+
+    <p v-if="errorMessage" role="alert" class="text-sm text-ember">{{ errorMessage }}</p>
 
     <AppButton :disabled="saving" @click="save">
-      {{ saving ? 'Adding…' : 'Add exercise' }}
+      <template v-if="isEdit">{{ saving ? 'Saving…' : 'Save changes' }}</template>
+      <template v-else>{{ saving ? 'Adding…' : 'Add exercise' }}</template>
     </AppButton>
+
+    <AppSheetAction
+      v-if="isEdit"
+      tone="danger"
+      :disabled="saving"
+      @click="confirmDeleteOpen = true"
+    >
+      Delete exercise
+    </AppSheetAction>
+
+    <AppConfirmDialog
+      :open="confirmDeleteOpen"
+      title="Delete exercise?"
+      :message="`${exercise?.name ?? 'This exercise'} will be removed from the library. You cannot undo this.`"
+      confirm-label="Delete"
+      danger
+      @confirm="confirmDelete"
+      @cancel="confirmDeleteOpen = false"
+    />
   </AppBottomSheet>
 </template>

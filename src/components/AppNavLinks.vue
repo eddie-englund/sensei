@@ -9,17 +9,20 @@ const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 
+type NavTarget = '/' | '/workouts/list' | '/mesocycles/plan' | '/exercises'
+
 const links: {
   section: NavSection
   label: string
-  to: '/' | '/workouts/list' | '/mesocycles/plan'
+  to: NavTarget
 }[] = [
   { section: 'today', label: 'Today', to: '/' },
   { section: 'workouts', label: 'View workouts', to: '/workouts/list' },
   { section: 'plan', label: 'Plan mesocycle', to: '/mesocycles/plan' },
+  { section: 'exercises', label: 'Exercises', to: '/exercises' },
 ]
 
-function goTo(name: '/' | '/workouts/list' | '/mesocycles/plan') {
+function goTo(name: NavTarget) {
   router.push({ name })
   emit('navigate')
 }

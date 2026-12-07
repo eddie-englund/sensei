@@ -73,7 +73,11 @@ const tabClass =
 
     <button
       type="button"
-      :class="[tabClass, accountOpen ? 'text-volt' : 'text-mist hover:text-chalk']"
+      :aria-current="active === 'exercises' ? 'page' : undefined"
+      :class="[
+        tabClass,
+        accountOpen || active === 'exercises' ? 'text-volt' : 'text-mist hover:text-chalk',
+      ]"
       @click="accountOpen = true"
     >
       <svg
