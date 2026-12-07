@@ -71,6 +71,21 @@ describe('AppNavLinks', () => {
     ).toBeUndefined()
   })
 
+  it('opens the account sheet, so wide screens can reach the passkey settings', async () => {
+    const wrapper = mount(AppNavLinks, {
+      global: { plugins: [createPinia(), createTestRouter()] },
+    })
+    expect(document.body.textContent).not.toContain('Signed in as')
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Account')!
+      .trigger('click')
+
+    expect(document.body.textContent).toContain('Signed in as')
+    wrapper.unmount()
+  })
+
   it('signs out and emits navigate', async () => {
     const pinia = createPinia()
     const wrapper = mount(AppNavLinks, { global: { plugins: [pinia, createTestRouter()] } })
