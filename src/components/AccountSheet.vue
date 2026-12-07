@@ -4,10 +4,13 @@ import { useAuthStore } from '@/stores/auth'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
 import AppSheetAction from '@/components/AppSheetAction.vue'
 import AppSheetHeader from '@/components/AppSheetHeader.vue'
+import PasskeyList from '@/components/PasskeyList.vue'
+import { passkeysSupported } from '@/stores/passkeys'
 
 const open = defineModel<boolean>('open', { default: false })
 const auth = useAuthStore()
 const router = useRouter()
+const showPasskeys = passkeysSupported()
 
 function close() {
   open.value = false
@@ -48,6 +51,7 @@ function signOut() {
         <path d="M9 6l6 6-6 6" />
       </svg>
     </AppSheetAction>
+    <PasskeyList v-if="open && showPasskeys" />
 
     <AppSheetAction tone="danger" @click="signOut">Sign out</AppSheetAction>
   </AppBottomSheet>

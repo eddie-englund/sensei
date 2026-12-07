@@ -75,7 +75,7 @@ describe('login page with Turnstile', () => {
       email: 'lifter@example.com',
       options: { captchaToken: 'token-1' },
     })
-    expect(wrapper.text()).toContain('Link sent')
+    expect(wrapper.text()).toContain('Code sent')
   })
 
   it('resets the widget after a failed request', async () => {
@@ -113,6 +113,6 @@ describe('login page with Turnstile', () => {
     await flushPromises()
 
     expect(signInWithOtp.mock.calls[0]![0].options.captchaToken).toBeUndefined()
-    expect(wrapper.text()).toContain('Link sent')
+    expect(wrapper.text()).toContain('Code sent')
   })
 })
