@@ -6,6 +6,7 @@ import WorkoutDetailPage from '../pages/workouts/[id].vue'
 import { useWorkoutsStore } from '../stores/workouts'
 import { useExercisesStore } from '../stores/exercises'
 import type { WorkoutDetail } from '../stores/workouts'
+import { useFeedbackStore, type WorkoutFeedback } from '../stores/feedback'
 
 const body = new DOMWrapper(document.body)
 
@@ -21,6 +22,7 @@ function detailFor(complete: boolean): WorkoutDetail {
     name: 'Push',
     weekNumber: 1,
     isDeload: false,
+    targetRir: null,
     complete,
     exercises: [
       {
@@ -38,8 +40,14 @@ function detailFor(complete: boolean): WorkoutDetail {
           repsPlaceholder: null,
           repsPrefill: null,
           marker: null,
+          rir: null,
+          weightIncreased: false,
         })),
         note: null,
+        orderIndex: 0,
+        muscleGroup: null,
+        secondaryMuscleGroups: [],
+        jointPain: null,
       },
     ],
   }
@@ -53,6 +61,7 @@ function detailWithMixedSets(): WorkoutDetail {
     name: 'Push',
     weekNumber: 1,
     isDeload: false,
+    targetRir: null,
     complete: false,
     exercises: [
       {
@@ -71,6 +80,8 @@ function detailWithMixedSets(): WorkoutDetail {
             repsPlaceholder: null,
             repsPrefill: null,
             marker: null,
+            rir: null,
+            weightIncreased: false,
           },
           {
             setNumber: 2,
@@ -82,15 +93,21 @@ function detailWithMixedSets(): WorkoutDetail {
             repsPlaceholder: null,
             repsPrefill: null,
             marker: null,
+            rir: null,
+            weightIncreased: false,
           },
         ],
         note: null,
+        orderIndex: 0,
+        muscleGroup: null,
+        secondaryMuscleGroups: [],
+        jointPain: null,
       },
     ],
   }
 }
 
-async function mountPage(detail: WorkoutDetail) {
+async function mountPage(detail: WorkoutDetail, feedbackData: Partial<WorkoutFeedback> = {}) {
   const pinia = createPinia()
   const workouts = useWorkoutsStore(pinia)
   vi.spyOn(workouts, 'fetchWorkoutDetail').mockResolvedValue(detail)
@@ -100,12 +117,23 @@ async function mountPage(detail: WorkoutDetail) {
     .mockResolvedValue({ targetSets: 1, error: null })
   const saveNoteSpy = vi.spyOn(workouts, 'saveExerciseNote').mockResolvedValue({ error: null })
   const historySpy = vi.spyOn(workouts, 'fetchExerciseHistory').mockResolvedValue([])
-  const swapSpy = vi.spyOn(workouts, 'swapExercise').mockResolvedValue({ error: null })
+  const swapSpy = vi
+    .spyOn(workouts, 'swapExercise')
+    .mockResolvedValue({ error: null, swappedRowIds: [] })
   const logSetSpy = vi.spyOn(workouts, 'logSet').mockResolvedValue({ error: null })
   const unlogSetSpy = vi.spyOn(workouts, 'unlogSet').mockResolvedValue({ error: null })
   const skipSetSpy = vi.spyOn(workouts, 'skipSet').mockResolvedValue({ error: null })
   const unskipSetSpy = vi.spyOn(workouts, 'unskipSet').mockResolvedValue({ error: null })
   const setSetMarkerSpy = vi.spyOn(workouts, 'setSetMarker').mockResolvedValue({ error: null })
+
+  const feedback = useFeedbackStore(pinia)
+  vi.spyOn(feedback, 'fetchWorkoutFeedback').mockResolvedValue({
+    muscleGroups: {},
+    previousMuscleGroups: [],
+    adjustments: [],
+    pendingDeload: null,
+    ...feedbackData,
+  })
 
   const exercises = useExercisesStore(pinia)
   exercises.exercises = [
@@ -127,6 +155,7 @@ async function mountPage(detail: WorkoutDetail) {
   return {
     wrapper,
     workouts,
+    feedback,
     addSetSpy,
     removeSetSpy,
     saveNoteSpy,
@@ -302,6 +331,7 @@ describe('workout detail page — log toggle', () => {
       setNumber: 1,
       weight: 100,
       reps: 8,
+      rir: null,
     })
     expect(wrapper.findAll('button').some((b) => b.attributes('aria-label') === 'Unlog set')).toBe(
       true,
@@ -483,5 +513,347 @@ describe('workout detail page — myrep markers', () => {
       setNumber: 1,
       marker: 'myrep_match',
     })
+  })
+})
+
+function bicepsDetail(overrides: Partial<WorkoutDetail> = {}): WorkoutDetail {
+  const detail = detailFor(false)
+  detail.weekNumber = 2
+  detail.targetRir = 2
+  const exercise = detail.exercises[0]!
+  exercise.name = 'Curl'
+  exercise.muscleGroup = 'biceps'
+  exercise.targetSets = 1
+  exercise.sets = exercise.sets.slice(0, 1)
+  return { ...detail, ...overrides }
+}
+
+function choose(label: string) {
+  return body
+    .findAll('button')
+    .find((b) => b.text().startsWith(label))!
+    .trigger('click')
+}
+
+async function logFirstSet(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper']) {
+  await wrapper.findAll('input[placeholder="Weight"]')[0]!.setValue('20')
+  await wrapper.findAll('input[placeholder="Reps"]')[0]!.setValue('10')
+  await wrapper.find('input[aria-label="Reps in reserve"]').setValue('3')
+  const logButton = wrapper.findAll('button').find((b) => b.attributes('aria-label') === 'Log set')!
+  await logButton.trigger('click')
+  await flushPromises()
+}
+
+describe('workout detail page — feedback loop', () => {
+  it('records RIR with the set and shows the target RIR', async () => {
+    const { wrapper, logSetSpy } = await mountPage(bicepsDetail())
+    expect(wrapper.text()).toContain('Target RIR 2')
+    expect(wrapper.find('input[aria-label="Reps in reserve"]').attributes('placeholder')).toBe('2')
+
+    await logFirstSet(wrapper)
+    expect(logSetSpy).toHaveBeenCalledWith(expect.objectContaining({ rir: 3 }))
+  })
+
+  it('asks recovery, joint pain, pump and workload, then shows the plan change', async () => {
+    const { wrapper, feedback } = await mountPage(bicepsDetail(), {
+      previousMuscleGroups: ['biceps'],
+    })
+    const saveGroup = vi
+      .spyOn(feedback, 'saveMuscleGroupFeedback')
+      .mockResolvedValue({ error: null })
+    const saveJoint = vi.spyOn(feedback, 'saveJointPain').mockResolvedValue({ error: null })
+    const evaluate = vi.spyOn(feedback, 'evaluateMuscleGroup').mockResolvedValue({
+      error: null,
+      result: {
+        decision: {
+          exerciseActions: [],
+          volume: { action: 'add_set', rowId: 'exercise-1', reason: 'progress_ready' },
+          recoveryNote: false,
+          deloadRecommended: false,
+          groupTrend: 'stagnant',
+        },
+        adjustments: [
+          {
+            id: 'adj-1',
+            mesocycleId: 'mesocycle-1',
+            sourceWorkoutId: 'workout-1',
+            dedupeKey: 'group:add_set',
+            muscleGroup: 'biceps',
+            action: 'add_set',
+            sourceExerciseRowId: 'exercise-1',
+            targetExerciseRowId: 'next-row',
+            targetWeekNumber: 3,
+            previousSets: 1,
+            newSets: 2,
+            reasonCode: 'progress_ready',
+            feedbackSnapshot: {
+              recovery: 'recovered_early',
+              pump: 'moderate',
+              workload: 'too_easy',
+              jointPain: 'none',
+              trend: 'stagnant',
+              rirDelta: 0,
+              exerciseName: 'Curl',
+            },
+            status: 'applied',
+          },
+        ],
+      },
+    })
+
+    await logFirstSet(wrapper)
+
+    expect(body.text()).toContain('How did your biceps recover since the last session?')
+    await choose('Recovered early')
+    expect(body.text()).toContain('Joint pain during Curl?')
+    await choose('None')
+    await choose('Moderate')
+    await choose('Too easy')
+    await flushPromises()
+
+    expect(saveGroup).toHaveBeenCalledWith('workout-1', 'biceps', { recovery: 'recovered_early' })
+    expect(saveGroup).toHaveBeenCalledWith('workout-1', 'biceps', { workload: 'too_easy' })
+    expect(saveJoint).toHaveBeenCalledWith('exercise-1', 'none')
+    expect(evaluate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        muscleGroup: 'biceps',
+        targetRir: 2,
+        feedback: { recovery: 'recovered_early', pump: 'moderate', workload: 'too_easy' },
+        exercises: [expect.objectContaining({ rowId: 'exercise-1', jointPain: 'none' })],
+      }),
+    )
+    expect(body.text()).toContain('Curl: 1 → 2 sets')
+  })
+
+  it('does not ask recovery for the first session of a muscle group', async () => {
+    const { wrapper } = await mountPage(bicepsDetail())
+    await logFirstSet(wrapper)
+    expect(body.text()).not.toContain('recover since the last session')
+    expect(body.text()).toContain('Joint pain during Curl?')
+  })
+
+  it('asks nothing in a deload week', async () => {
+    const { wrapper } = await mountPage(bicepsDetail({ isDeload: true, targetRir: null }), {
+      previousMuscleGroups: ['biceps'],
+    })
+    await logFirstSet(wrapper)
+    expect(body.text()).not.toContain('Joint pain during')
+  })
+
+  it('evaluates with unknown answers when the sheet is closed early', async () => {
+    const { wrapper, feedback } = await mountPage(bicepsDetail())
+    const evaluate = vi
+      .spyOn(feedback, 'evaluateMuscleGroup')
+      .mockResolvedValue({ error: null, result: null })
+    await logFirstSet(wrapper)
+
+    await body.find('button[aria-label="Close"]').trigger('click')
+    await flushPromises()
+
+    expect(evaluate).toHaveBeenCalledWith(
+      expect.objectContaining({ feedback: { recovery: null, pump: null, workload: null } }),
+    )
+    expect(wrapper.findAll('button').some((b) => b.text() === 'Rate')).toBe(true)
+  })
+
+  it('skips the remaining sets and recommends a swap after a lot of joint pain', async () => {
+    const detail = bicepsDetail()
+    const exercise = detail.exercises[0]!
+    exercise.targetSets = 2
+    exercise.sets = detailFor(false).exercises[0]!.sets.map((set) => ({
+      ...set,
+      rir: null,
+      weightIncreased: false,
+    }))
+    const { wrapper, feedback, skipSetSpy } = await mountPage(detail)
+    vi.spyOn(feedback, 'saveJointPain').mockResolvedValue({ error: null })
+    vi.spyOn(feedback, 'saveMuscleGroupFeedback').mockResolvedValue({ error: null })
+    vi.spyOn(feedback, 'evaluateMuscleGroup').mockResolvedValue({ error: null, result: null })
+
+    await logFirstSet(wrapper)
+    expect(body.text()).not.toContain('Joint pain during') // exercise not done yet
+
+    await wrapper.find('button[aria-label="Exercise options"]').trigger('click')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Feedback and joint pain')!
+      .trigger('click')
+    await choose('A lot')
+    await flushPromises()
+
+    expect(skipSetSpy).toHaveBeenCalledWith('exercise-1', 2)
+    // The exercise is done now, so the end-of-group questions follow.
+    expect(body.text()).toContain('How was the biceps pump?')
+
+    await body.find('button[aria-label="Close"]').trigger('click')
+    await flushPromises()
+    expect(body.text()).toContain('You reported a lot of joint pain on Curl')
+  })
+
+  it('shows an adjustment badge that explains, undoes and modifies the change', async () => {
+    const adjustment = {
+      id: 'adj-1',
+      mesocycleId: 'mesocycle-1',
+      sourceWorkoutId: 'workout-0',
+      dedupeKey: 'group:add_set',
+      muscleGroup: 'biceps' as const,
+      action: 'add_set' as const,
+      sourceExerciseRowId: 'old-row',
+      targetExerciseRowId: 'exercise-1',
+      targetWeekNumber: 2,
+      previousSets: 1,
+      newSets: 2,
+      reasonCode: 'progress_ready' as const,
+      feedbackSnapshot: {
+        recovery: 'never_sore' as const,
+        pump: 'low' as const,
+        workload: 'too_easy' as const,
+        jointPain: 'none' as const,
+        trend: 'stagnant' as const,
+        rirDelta: 0,
+        exerciseName: 'Curl',
+      },
+      status: 'applied' as const,
+    }
+    const { wrapper, feedback } = await mountPage(bicepsDetail(), { adjustments: [adjustment] })
+    const undo = vi.spyOn(feedback, 'undoAdjustment').mockResolvedValue({ error: null })
+
+    const badge = wrapper.find('button[aria-label="Why +1 set"]')
+    expect(badge.text()).toBe('+1 set')
+    await badge.trigger('click')
+    expect(body.text()).toContain('Your performance did not improve')
+
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Undo: back to 1 set')!
+      .trigger('click')
+    await flushPromises()
+    expect(undo).toHaveBeenCalledWith(adjustment)
+  })
+
+  it('shows a deload recommendation that the user can dismiss', async () => {
+    const { wrapper, feedback } = await mountPage(bicepsDetail(), {
+      pendingDeload: {
+        id: 'deload-1',
+        mesocycleId: 'mesocycle-1',
+        sourceWorkoutId: 'workout-0',
+        dedupeKey: 'group:deload_recommended',
+        muscleGroup: 'biceps',
+        action: 'deload_recommended',
+        sourceExerciseRowId: null,
+        targetExerciseRowId: null,
+        targetWeekNumber: null,
+        previousSets: null,
+        newSets: null,
+        reasonCode: 'repeated_decrease',
+        feedbackSnapshot: {
+          recovery: null,
+          pump: null,
+          workload: null,
+          jointPain: null,
+          trend: 'decreasing',
+          rirDelta: null,
+          exerciseName: null,
+        },
+        status: 'applied',
+      },
+    })
+    const resolve = vi.spyOn(feedback, 'resolveDeload').mockResolvedValue({ error: null })
+
+    expect(wrapper.text()).toContain('Consider a deload')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Dismiss')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(resolve).toHaveBeenCalledWith('mesocycle-1', 'rejected')
+    expect(wrapper.text()).not.toContain('Consider a deload')
+  })
+
+  it('evaluates again when a set is logged and every question is answered already', async () => {
+    const detail = bicepsDetail()
+    detail.exercises[0]!.jointPain = 'none'
+    const { wrapper, feedback } = await mountPage(detail, {
+      muscleGroups: {
+        biceps: { recovery: 'recovered_early', pump: 'moderate', workload: 'too_easy' },
+      },
+    })
+    const evaluate = vi
+      .spyOn(feedback, 'evaluateMuscleGroup')
+      .mockResolvedValue({ error: null, result: null })
+
+    await logFirstSet(wrapper)
+
+    expect(body.text()).not.toContain('Joint pain during')
+    expect(evaluate).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the swap sheet when the pain answer saves after the questions were closed', async () => {
+    const { wrapper, feedback } = await mountPage(bicepsDetail())
+    let finishSave: (value: { error: null }) => void = () => {}
+    vi.spyOn(feedback, 'saveJointPain').mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve
+      }),
+    )
+    vi.spyOn(feedback, 'saveMuscleGroupFeedback').mockResolvedValue({ error: null })
+    vi.spyOn(feedback, 'evaluateMuscleGroup').mockResolvedValue({ error: null, result: null })
+
+    await logFirstSet(wrapper)
+    await choose('A lot')
+    await body.find('button[aria-label="Close"]').trigger('click')
+    expect(body.text()).not.toContain('You reported a lot of joint pain on Curl')
+
+    finishSave({ error: null })
+    await flushPromises()
+    expect(body.text()).toContain('You reported a lot of joint pain on Curl')
+  })
+
+  it('does not shorten a different mesocycle when the user starts a deload', async () => {
+    const deload = {
+      id: 'deload-1',
+      mesocycleId: 'mesocycle-1',
+      sourceWorkoutId: 'workout-0',
+      dedupeKey: 'group:biceps:deload_recommended',
+      muscleGroup: 'biceps' as const,
+      action: 'deload_recommended' as const,
+      sourceExerciseRowId: null,
+      targetExerciseRowId: null,
+      targetWeekNumber: null,
+      previousSets: null,
+      newSets: null,
+      reasonCode: 'repeated_decrease' as const,
+      feedbackSnapshot: {
+        recovery: null,
+        pump: null,
+        workload: null,
+        jointPain: null,
+        trend: 'decreasing' as const,
+        rirDelta: null,
+        exerciseName: null,
+      },
+      status: 'applied' as const,
+    }
+    const { wrapper, workouts, feedback } = await mountPage(bicepsDetail(), {
+      pendingDeload: deload,
+    })
+    workouts.activeMesocycle = { id: 'other-mesocycle', name: 'Other', clonedFromId: null }
+    const lengthSpy = vi.spyOn(workouts, 'updateMesocycleLength')
+    const resolve = vi.spyOn(feedback, 'resolveDeload').mockResolvedValue({ error: null })
+
+    expect(wrapper.text()).toContain('Your performance decreased in 2 sessions in a row.')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Start deload next week')!
+      .trigger('click')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Start deload')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(lengthSpy).not.toHaveBeenCalled()
+    expect(resolve).not.toHaveBeenCalled()
   })
 })

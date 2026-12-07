@@ -7,6 +7,7 @@ export interface Exercise {
   name: string
   muscle_group: string
   equipment: string
+  secondary_muscle_groups?: string[]
 }
 
 export const useExercisesStore = defineStore('exercises', () => {
@@ -18,7 +19,7 @@ export const useExercisesStore = defineStore('exercises', () => {
 
     const { data } = await supabase
       .from('exercises')
-      .select('id,name,muscle_group,equipment')
+      .select('id,name,muscle_group,equipment,secondary_muscle_groups')
       .order('name')
 
     exercises.value = data ?? []
@@ -28,6 +29,7 @@ export const useExercisesStore = defineStore('exercises', () => {
   async function createExercise(input: {
     name: string
     muscleGroup: string
+    secondaryMuscleGroups?: string[]
     equipment: string
     createdBy: string | null
     isCustom: boolean
@@ -37,11 +39,12 @@ export const useExercisesStore = defineStore('exercises', () => {
       .insert({
         name: input.name,
         muscle_group: input.muscleGroup,
+        secondary_muscle_groups: input.secondaryMuscleGroups ?? [],
         equipment: input.equipment,
         created_by: input.createdBy,
         is_custom: input.isCustom,
       })
-      .select('id,name,muscle_group,equipment')
+      .select('id,name,muscle_group,equipment,secondary_muscle_groups')
       .single()
 
     if (error) return { data: null, error }

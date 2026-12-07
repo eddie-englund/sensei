@@ -542,6 +542,8 @@ export async function mockExerciseSwapApi(page: Page) {
 
   await page.route('**/rest/v1/exercise_pinned_notes*', (route) => route.fulfill({ json: [] }))
   await page.route('**/rest/v1/exercise_week_notes*', (route) => route.fulfill({ json: [] }))
+  await page.route('**/rest/v1/exercise_feedback*', (route) => route.fulfill({ status: 204 }))
+  await page.route('**/rest/v1/volume_adjustments*', (route) => route.fulfill({ json: [] }))
   await page.route('**/rest/v1/workout_sets*', (route) => {
     route.fulfill({ status: route.request().method() === 'DELETE' ? 204 : 200, json: [] })
   })

@@ -113,10 +113,11 @@ describe('swapExercise', () => {
     expect(calls.map((c) => ({ table: c.table, op: c.op }))).toEqual([
       { table: 'mesocycle_workout_exercises', op: 'select' },
       { table: 'workout_sets', op: 'delete' },
+      { table: 'exercise_feedback', op: 'delete' },
       { table: 'mesocycle_workout_exercises', op: 'update' },
     ])
 
-    const [, deleteCall, updateCall] = calls
+    const [, deleteCall, , updateCall] = calls
     expect(deleteCall!.filters).toEqual([
       { column: 'mesocycle_workout_exercise_id', value: ['ex-row-1'] },
     ])
@@ -151,7 +152,7 @@ describe('swapExercise', () => {
       { column: 'mesocycle_workout_exercise_id', value: ['ex-row-1', 'ex-row-2', 'ex-row-3'] },
     ])
 
-    const updateCall = calls[3]!
+    const updateCall = calls[4]!
     expect(updateCall.payload).toEqual({ exercise_id: 'exercise-squat' })
     expect(updateCall.filters).toEqual([
       { column: 'id', value: ['ex-row-1', 'ex-row-2', 'ex-row-3'] },
@@ -171,6 +172,24 @@ describe('swapExercise', () => {
     expect(calls.map((c) => ({ table: c.table, op: c.op }))).toEqual([
       { table: 'mesocycle_workout_exercises', op: 'select' },
       { table: 'workout_sets', op: 'delete' },
+    ])
+  })
+
+  it('deletes the joint pain answer of the old exercise on the swapped rows', async () => {
+    const workouts = useWorkoutsStore()
+    const { error, swappedRowIds } = await workouts.swapExercise({
+      mesocycleWorkoutExerciseId: 'ex-row-1',
+      newExerciseId: 'exercise-new',
+      scope: 'week',
+    })
+
+    expect(error).toBeNull()
+    expect(swappedRowIds).toEqual(['ex-row-1'])
+    const feedbackDelete = calls.find(
+      (call) => call.table === 'exercise_feedback' && call.op === 'delete',
+    )
+    expect(feedbackDelete?.filters).toEqual([
+      { column: 'mesocycle_workout_exercise_id', value: ['ex-row-1'] },
     ])
   })
 })

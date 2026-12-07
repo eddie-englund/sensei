@@ -20,6 +20,7 @@ function mountSheet(props: {
   exerciseName?: string
   currentExerciseId?: string
   hasLoggedSets?: boolean
+  recommendation?: string | null
 }) {
   const pinia = createPinia()
   const exercises = useExercisesStore(pinia)
@@ -108,5 +109,31 @@ describe('ExerciseSwapSheet', () => {
 
     expect(wrapper.emitted('update:open')).toEqual([[false]])
     expect(wrapper.emitted('swap')).toBeUndefined()
+  })
+
+  it('shows a recommendation, defaults to later weeks only, and keeps logged sets', async () => {
+    const wrapper = mountSheet({
+      open: true,
+      hasLoggedSets: true,
+      recommendation: 'You reported a lot of joint pain.',
+    })
+    expect(body.text()).toContain('You reported a lot of joint pain.')
+    const later = body.find('input[value="later"]').element as HTMLInputElement
+    expect(later.checked).toBe(true)
+
+    await pickExercise('Squat')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Swap exercise')!
+      .trigger('click')
+
+    // No confirm dialog: this week's logged sets are not cleared.
+    expect(body.text()).not.toContain('Sets already logged')
+    expect(wrapper.emitted('swap')).toEqual([[{ newExerciseId: 'e-squat', scope: 'later' }]])
+  })
+
+  it('does not offer "later weeks only" without a recommendation', () => {
+    mountSheet({ open: true })
+    expect(body.find('input[value="later"]').exists()).toBe(false)
   })
 })

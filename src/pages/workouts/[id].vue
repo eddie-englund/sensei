@@ -16,6 +16,12 @@ import ExerciseActionsSheet from '@/components/ExerciseActionsSheet.vue'
 import ExerciseSwapSheet from '@/components/ExerciseSwapSheet.vue'
 import SetActionsSheet from '@/components/SetActionsSheet.vue'
 import RemoveSetScopeSheet from '@/components/RemoveSetScopeSheet.vue'
+import FeedbackSheet from '@/components/FeedbackSheet.vue'
+import AdjustmentSheet from '@/components/AdjustmentSheet.vue'
+import AppBadge from '@/components/AppBadge.vue'
+import { useFeedbackStore, type Adjustment } from '@/stores/feedback'
+import { useWorkoutFeedback } from '@/composables/useWorkoutFeedback'
+import { REASON_TEXT } from '@/utils/progression/labels'
 import { parseDecimalInput } from '@/utils/number'
 
 const route = useRoute('/workouts/[id]')
@@ -33,7 +39,39 @@ const activeHistoryExercise = ref<ExerciseDetail | null>(null)
 const exerciseActionsOpen = ref(false)
 const swapSheetOpen = ref(false)
 const actionsSheetExercise = ref<ExerciseDetail | null>(null)
-const draft = reactive<Record<string, { weight: string; reps: string }>>({})
+const draft = reactive<Record<string, { weight: string; reps: string; rir: string }>>({})
+const feedbackStore = useFeedbackStore()
+
+// Set when the user reports a lot of joint pain: the swap sheet opens with a
+// recommendation once the feedback sheet closes.
+const swapRecommendation = ref<string | null>(null)
+const openSwapAfterFeedback = ref(false)
+
+const feedback = useWorkoutFeedback(detail, {
+  async onJointPainALot(exercise) {
+    await skipRemainingSets(exercise)
+    actionsSheetExercise.value = exercise
+    swapRecommendation.value = `You reported a lot of joint pain on ${exercise.name}. The remaining sets are skipped. Pick a replacement for the later weeks.`
+    // The save can finish after the user closed the questions: then there is
+    // no close event left to wait for, so open the swap sheet now.
+    if (feedback.sheet.open) openSwapAfterFeedback.value = true
+    else swapSheetOpen.value = true
+  },
+})
+
+watch(
+  () => feedback.sheet.open,
+  (isOpen) => {
+    if (!isOpen && openSwapAfterFeedback.value) {
+      openSwapAfterFeedback.value = false
+      swapSheetOpen.value = true
+    }
+  },
+)
+
+const adjustmentSheetOpen = ref(false)
+const activeAdjustment = ref<{ adjustment: Adjustment; exerciseName: string } | null>(null)
+const deloadConfirmOpen = ref(false)
 
 const setActionsOpen = ref(false)
 const removeScopeOpen = ref(false)
@@ -84,6 +122,7 @@ function seedDraft(loadedDetail: WorkoutDetail) {
       draft[draftKey(exercise.id, set.setNumber)] = {
         weight: (set.weight ?? set.weightPrefill ?? '').toString(),
         reps: (set.reps ?? set.repsPrefill ?? '').toString(),
+        rir: (set.rir ?? '').toString(),
       }
     }
   }
@@ -109,6 +148,7 @@ async function load() {
 
   detail.value = await workouts.fetchWorkoutDetail(route.params.id as string)
   if (detail.value) seedDraft(detail.value)
+  await feedback.load()
 
   if (detail.value?.complete) {
     await refreshCompletionState(detail.value.id)
@@ -174,28 +214,117 @@ async function logSet(exerciseId: string, setNumber: number) {
   const weight = parseDecimalInput(entry.weight)
   const reps = Number(entry.reps)
   if (Number.isNaN(weight) || Number.isNaN(reps)) return
+  const rir = parseRir(entry.rir)
 
   const { error } = await workouts.logSet({
     mesocycleWorkoutExerciseId: exerciseId,
     setNumber,
     weight,
     reps,
+    rir,
   })
   if (error || !detail.value) return
 
   const exercise = detail.value.exercises.find((e) => e.id === exerciseId)
   const set = exercise?.sets.find((s) => s.setNumber === setNumber)
   if (!exercise || !set) return
+  const firstLogged = muscleGroupLoggedCount(exercise) === 0
 
   // Update just this set locally instead of a full load() — a full reload would
   // reseed every draft field from the server, wiping out typed-but-not-yet-logged
   // weights on other sets (they'd fall back to weightPrefill or clear entirely).
   set.weight = weight
   set.reps = reps
+  set.rir = rir
   set.completedAt = new Date().toISOString()
 
   detail.value.complete = detail.value.exercises.every(isExerciseFullyLogged)
+  feedback.onSetResolved(exercise, firstLogged)
   if (detail.value.complete) await refreshCompletionState(detail.value.id)
+}
+
+/** Empty means "not recorded". Values are clamped to 0–10, like the database check. */
+// v-model on a number input gives a number once the user types.
+function parseRir(value: string | number): number | null {
+  const text = String(value).trim()
+  if (text === '') return null
+  const parsed = Math.round(Number(text))
+  if (Number.isNaN(parsed)) return null
+  return Math.min(10, Math.max(0, parsed))
+}
+
+function muscleGroupLoggedCount(exercise: ExerciseDetail) {
+  if (!detail.value || !exercise.muscleGroup) return 0
+  return detail.value.exercises
+    .filter((item) => item.muscleGroup === exercise.muscleGroup)
+    .flatMap((item) => item.sets)
+    .filter((set) => set.completedAt !== null).length
+}
+
+async function skipRemainingSets(exercise: ExerciseDetail) {
+  for (const set of exercise.sets) {
+    if (set.completedAt !== null || set.skippedAt !== null) continue
+    const { error } = await workouts.skipSet(exercise.id, set.setNumber)
+    if (error) continue
+    set.skippedAt = new Date().toISOString()
+    set.weight = null
+    set.reps = null
+  }
+  if (!detail.value) return
+  detail.value.complete = detail.value.exercises.every(isExerciseFullyLogged)
+  if (detail.value.complete) await refreshCompletionState(detail.value.id)
+}
+
+function adjustmentLabel(adjustment: Adjustment) {
+  const delta = (adjustment.newSets ?? 0) - (adjustment.previousSets ?? 0)
+  const count = Math.abs(delta)
+  return `${delta >= 0 ? '+' : '−'}${count} ${count === 1 ? 'set' : 'sets'}`
+}
+
+function openAdjustment(exercise: ExerciseDetail, adjustment: Adjustment) {
+  activeAdjustment.value = { adjustment, exerciseName: exercise.name }
+  adjustmentSheetOpen.value = true
+}
+
+async function onUndoAdjustment() {
+  const target = activeAdjustment.value
+  if (!target) return
+  const { error } = await feedbackStore.undoAdjustment(target.adjustment)
+  if (!error) await load()
+}
+
+async function onModifyAdjustment(sets: number) {
+  const target = activeAdjustment.value
+  if (!target) return
+  const { error } = await feedbackStore.modifyAdjustment(target.adjustment, sets)
+  if (!error) await load()
+}
+
+async function startDeload() {
+  deloadConfirmOpen.value = false
+  const recommendation = feedback.state.pendingDeload
+  if (!recommendation || !detail.value) return
+
+  if (!workouts.activeMesocycle) await workouts.fetchActiveMesocycle()
+  // updateMesocycleLength changes the active mesocycle. Never shorten it from
+  // a workout that belongs to a different mesocycle.
+  if (workouts.activeMesocycle?.id !== detail.value.mesocycleId) return
+  await workouts.fetchActiveMesocycleStructure()
+  const newWeekCount = detail.value.weekNumber + 1
+  if (workouts.structure.length > newWeekCount) {
+    const { error } = await workouts.updateMesocycleLength(newWeekCount)
+    if (error) return
+  }
+
+  const { error } = await feedbackStore.resolveDeload(recommendation.mesocycleId, 'accepted')
+  if (!error) feedback.state.pendingDeload = null
+}
+
+async function dismissDeload() {
+  const recommendation = feedback.state.pendingDeload
+  if (!recommendation) return
+  const { error } = await feedbackStore.resolveDeload(recommendation.mesocycleId, 'rejected')
+  if (!error) feedback.state.pendingDeload = null
 }
 
 async function addSet(exercise: ExerciseDetail) {
@@ -215,8 +344,10 @@ async function addSet(exercise: ExerciseDetail) {
     repsPlaceholder: null,
     repsPrefill: null,
     marker: null,
+    rir: null,
+    weightIncreased: false,
   })
-  draft[draftKey(exercise.id, newSetNumber)] = { weight: '', reps: '' }
+  draft[draftKey(exercise.id, newSetNumber)] = { weight: '', reps: '', rir: '' }
 }
 
 async function onUnlog(exercise: ExerciseDetail, set: SetViewModel) {
@@ -263,6 +394,7 @@ async function onSkipSet() {
   set.weight = null
   set.reps = null
   detail.value.complete = detail.value.exercises.every(isExerciseFullyLogged)
+  feedback.onSetResolved(target.exercise, false)
   if (detail.value.complete) await refreshCompletionState(detail.value.id)
 }
 
@@ -330,7 +462,12 @@ function onViewHistory() {
 }
 
 function onChooseSwap() {
+  swapRecommendation.value = null
   swapSheetOpen.value = true
+}
+
+function onChooseFeedback() {
+  if (actionsSheetExercise.value) feedback.openFor(actionsSheetExercise.value)
 }
 
 async function onSwap({
@@ -338,18 +475,23 @@ async function onSwap({
   scope,
 }: {
   newExerciseId: string
-  scope: 'week' | 'mesocycle'
+  scope: 'week' | 'mesocycle' | 'later'
 }) {
   const exercise = actionsSheetExercise.value
   if (!exercise) return
 
-  const { error } = await workouts.swapExercise({
+  const { error, swappedRowIds } = await workouts.swapExercise({
     mesocycleWorkoutExerciseId: exercise.id,
     newExerciseId,
     scope,
   })
   if (error) return
 
+  // A swap for the remaining weeks: set changes made for the old exercise do
+  // not carry over to the new one.
+  if (scope !== 'week') await feedbackStore.releaseAdjustments(swappedRowIds ?? [])
+
+  swapRecommendation.value = null
   await load()
 }
 
@@ -388,7 +530,11 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
     <AppPageHeader
       :title="detail?.name ?? ''"
       :eyebrow="
-        detail ? `Week ${detail.weekNumber}${detail.isDeload ? ' · Deload' : ''}` : undefined
+        detail
+          ? `Week ${detail.weekNumber}${detail.isDeload ? ' · Deload' : ''}${
+              detail.targetRir !== null ? ` · Target RIR ${detail.targetRir}` : ''
+            }`
+          : undefined
       "
     >
       <AppButton variant="icon" aria-label="Jump to workout" @click="switcherOpen = true">
@@ -449,8 +595,10 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
       v-if="actionsSheetExercise"
       v-model:open="exerciseActionsOpen"
       :exercise-name="actionsSheetExercise.name"
+      :feedback-available="feedback.enabled.value && actionsSheetExercise.muscleGroup !== null"
       @view-history="onViewHistory"
       @swap="onChooseSwap"
+      @feedback="onChooseFeedback"
     />
     <ExerciseSwapSheet
       v-if="actionsSheetExercise"
@@ -458,7 +606,33 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
       :exercise-name="actionsSheetExercise.name"
       :current-exercise-id="actionsSheetExercise.exerciseId"
       :has-logged-sets="actionsSheetExercise.sets.some((set) => set.completedAt !== null)"
+      :recommendation="swapRecommendation"
       @swap="onSwap"
+    />
+    <FeedbackSheet
+      v-model:open="feedback.sheet.open"
+      :steps="feedback.sheet.steps"
+      :summary="feedback.sheet.summary"
+      :evaluating="feedback.sheet.evaluating"
+      @answer="feedback.answer"
+      @done="feedback.finish"
+    />
+    <AdjustmentSheet
+      v-if="activeAdjustment"
+      v-model:open="adjustmentSheetOpen"
+      :adjustment="activeAdjustment.adjustment"
+      :exercise-name="activeAdjustment.exerciseName"
+      @undo="onUndoAdjustment"
+      @modify="onModifyAdjustment"
+    />
+    <AppConfirmDialog
+      :open="deloadConfirmOpen"
+      title="Start the deload next week?"
+      :message="`Week ${(detail?.weekNumber ?? 0) + 1} becomes the deload week. Later weeks are deleted.`"
+      confirm-label="Start deload"
+      danger
+      @confirm="startDeload"
+      @cancel="deloadConfirmOpen = false"
     />
     <SetActionsSheet
       v-if="setActionsTarget && setActionsCurrentSet"
@@ -514,6 +688,26 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
           <p class="display text-3xl">Workout complete</p>
         </div>
 
+        <section
+          v-if="feedback.state.pendingDeload && !detail.isDeload"
+          class="card flex animate-rise flex-col gap-3 border-ember/50 p-4"
+          aria-label="Deload recommendation"
+        >
+          <div class="flex flex-col gap-1">
+            <span class="eyebrow text-ember">Recommendation</span>
+            <p class="text-base font-semibold text-chalk">Consider a deload</p>
+            <p class="text-sm text-mist">
+              {{ REASON_TEXT.repeated_decrease }} A deload week can help you recover.
+            </p>
+          </div>
+          <div class="flex gap-2">
+            <AppButton variant="secondary" class="flex-1" @click="deloadConfirmOpen = true">
+              Start deload next week
+            </AppButton>
+            <AppButton variant="ghost" @click="dismissDeload">Dismiss</AppButton>
+          </div>
+        </section>
+
         <article
           v-for="(exercise, exerciseIndex) in detail.exercises"
           :key="exercise.id"
@@ -530,7 +724,35 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
               {{ String(exerciseIndex + 1).padStart(2, '0') }}
             </span>
             <div class="flex min-w-0 flex-1 flex-col">
-              <p class="text-lg leading-snug font-semibold text-chalk">{{ exercise.name }}</p>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <p class="text-lg leading-snug font-semibold text-chalk">{{ exercise.name }}</p>
+                <button
+                  v-if="feedback.adjustmentFor(exercise)"
+                  type="button"
+                  class="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-volt/50"
+                  :aria-label="`Why ${adjustmentLabel(feedback.adjustmentFor(exercise)!)}`"
+                  @click="openAdjustment(exercise, feedback.adjustmentFor(exercise)!)"
+                >
+                  <AppBadge
+                    :tone="
+                      (feedback.adjustmentFor(exercise)!.newSets ?? 0) >
+                      (feedback.adjustmentFor(exercise)!.previousSets ?? 0)
+                        ? 'volt'
+                        : 'muted'
+                    "
+                  >
+                    {{ adjustmentLabel(feedback.adjustmentFor(exercise)!) }}
+                  </AppBadge>
+                </button>
+                <button
+                  v-if="feedback.needsRating(exercise)"
+                  type="button"
+                  class="eyebrow animate-pop rounded-full border border-volt/60 px-2.5 py-1 font-semibold text-volt outline-none transition-colors hover:bg-volt hover:text-ink focus-visible:ring-2 focus-visible:ring-volt/50"
+                  @click="feedback.openFor(exercise)"
+                >
+                  Rate
+                </button>
+              </div>
               <button
                 type="button"
                 class="truncate py-1 text-left text-sm transition-colors hover:text-chalk"
@@ -579,20 +801,33 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
               class="display flex h-12 flex-1 items-center text-2xl tabular-nums text-chalk"
             >
               {{ set.weight }} × {{ set.reps }}
+              <span v-if="set.rir !== null" class="ml-2 font-sans text-sm font-normal text-mist">
+                RIR {{ set.rir }}
+              </span>
             </span>
 
             <template v-else>
-              <input
-                v-model="draft[draftKey(exercise.id, set.setNumber)]!.weight"
-                type="text"
-                inputmode="decimal"
-                placeholder="Weight"
-                :readonly="set.completedAt !== null"
-                class="field h-12 min-w-0 flex-1 px-2 text-center font-display text-2xl font-extrabold tabular-nums placeholder:font-sans placeholder:text-sm placeholder:font-normal"
-                :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
-                @focus="onLockedFocus($event, exercise, set)"
-                @input="setIndex === 0 && onFirstSetWeightInput(exercise)"
-              />
+              <div class="relative min-w-0 flex-1">
+                <input
+                  v-model="draft[draftKey(exercise.id, set.setNumber)]!.weight"
+                  type="text"
+                  inputmode="decimal"
+                  placeholder="Weight"
+                  :readonly="set.completedAt !== null"
+                  class="field h-12 w-full px-2 text-center font-display text-2xl font-extrabold tabular-nums placeholder:font-sans placeholder:text-sm placeholder:font-normal"
+                  :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
+                  @focus="onLockedFocus($event, exercise, set)"
+                  @input="setIndex === 0 && onFirstSetWeightInput(exercise)"
+                />
+                <span
+                  v-if="set.weightIncreased && set.completedAt === null"
+                  class="absolute -top-1.5 -left-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-volt text-[11px] font-bold text-ink"
+                  title="More weight: last week's sets were easier than the target RIR"
+                  aria-label="Weight increased"
+                >
+                  ↑
+                </span>
+              </div>
               <div class="relative min-w-0 flex-1">
                 <input
                   v-model="draft[draftKey(exercise.id, set.setNumber)]!.reps"
@@ -613,6 +848,19 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                   M
                 </span>
               </div>
+              <input
+                v-model="draft[draftKey(exercise.id, set.setNumber)]!.rir"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="10"
+                aria-label="Reps in reserve"
+                :placeholder="detail.targetRir !== null ? String(detail.targetRir) : 'RIR'"
+                :readonly="set.completedAt !== null"
+                class="field h-12 w-11 shrink-0 px-1 text-center font-display text-xl font-extrabold tabular-nums [appearance:textfield] placeholder:font-sans placeholder:text-xs placeholder:font-normal [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
+                @focus="onLockedFocus($event, exercise, set)"
+              />
               <button
                 type="button"
                 :disabled="set.completedAt === null && !canLog(exercise.id, set.setNumber)"

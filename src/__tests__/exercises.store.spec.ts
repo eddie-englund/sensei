@@ -53,6 +53,7 @@ describe('exercises store createExercise', () => {
     expect(insertMock).toHaveBeenCalledWith({
       name: 'Nordic Curl',
       muscle_group: 'hamstrings',
+      secondary_muscle_groups: [],
       equipment: 'other',
       created_by: 'user-1',
       is_custom: true,

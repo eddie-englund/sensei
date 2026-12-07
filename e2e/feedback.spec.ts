@@ -1,0 +1,93 @@
+import { test, expect, type Page } from '@playwright/test'
+import { mockAuthedSession } from './support/mockSupabase'
+import { feedbackState, mockFeedbackApi, workoutId } from './support/mockFeedback'
+
+test.beforeEach(async ({ page }) => {
+  await mockAuthedSession(page)
+  await mockFeedbackApi(page)
+})
+
+function option(page: Page, label: string) {
+  return page.getByRole('button', { name: new RegExp(`^${label}`) })
+}
+
+async function logOnlySet(page: Page, reps: string, rir: string) {
+  await page.getByPlaceholder('Reps').fill(reps)
+  await page.getByLabel('Reps in reserve').fill(rir)
+  await page.getByRole('button', { name: 'Log set' }).click()
+}
+
+test('feedback after a stagnant session adds a set next week, with a reason the user can undo', async ({
+  page,
+}) => {
+  await page.goto(`/workouts/${workoutId(3)}`)
+  await expect(page.getByRole('heading', { name: 'Arms' })).toBeVisible()
+  await expect(page.getByText('Target RIR 2')).toBeVisible()
+  await expect(page.getByPlaceholder('Weight')).toHaveValue('20')
+
+  await logOnlySet(page, '10', '2')
+
+  await expect(page.getByText('How did your biceps recover since the last session?')).toBeVisible()
+  await option(page, 'Recovered early').click()
+  await expect(page.getByText('Joint pain during Curl?')).toBeVisible()
+  await option(page, 'None').click()
+  await expect(page.getByText('How was the biceps pump?')).toBeVisible()
+  await option(page, 'Moderate').click()
+  await expect(page.getByText('How hard was the biceps workload?')).toBeVisible()
+  await option(page, 'Too easy').click()
+
+  await expect(page.getByText('Curl: 1 → 2 sets')).toBeVisible()
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  expect(feedbackState.targetSets[`${workoutId(4)}-curl`]).toBe(2)
+  expect(feedbackState.targetSets[`${workoutId(5)}-curl`]).toBe(1) // deload week unchanged
+  expect(feedbackState.adjustments).toHaveLength(1)
+
+  await page.goto(`/workouts/${workoutId(4)}`)
+  await expect(page.getByText('Set 2')).toBeVisible()
+  await page.getByRole('button', { name: 'Why +1 set' }).click()
+  await expect(page.getByText('you recovered well, and the workload was too easy')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Undo: back to 1 set' }).click()
+  await expect(page.getByRole('button', { name: 'Why +1 set' })).toBeHidden()
+  await expect(page.getByText('Set 2')).toBeHidden()
+  expect(feedbackState.adjustments[0]!.status).toBe('rejected')
+})
+
+test('answering the same feedback again does not add a second set', async ({ page }) => {
+  await page.goto(`/workouts/${workoutId(3)}`)
+  await logOnlySet(page, '10', '2')
+  await option(page, 'Recovered early').click()
+  await option(page, 'None').click()
+  await option(page, 'Moderate').click()
+  await option(page, 'Too easy').click()
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  await page.getByRole('button', { name: 'Exercise options' }).click()
+  await page.getByRole('button', { name: 'Feedback and joint pain' }).click()
+  for (const label of ['Recovered early', 'None', 'Moderate', 'Too easy']) {
+    await option(page, label).click()
+  }
+  await expect(page.getByText('Curl: 1 → 2 sets')).toBeVisible()
+
+  expect(feedbackState.adjustments).toHaveLength(1)
+  expect(feedbackState.targetSets[`${workoutId(4)}-curl`]).toBe(2)
+})
+
+test('the first session of a muscle group skips the recovery question and changes nothing', async ({
+  page,
+}) => {
+  feedbackState.sets = [] // nothing logged before week 1
+  await page.goto(`/workouts/${workoutId(1)}`)
+  await page.getByPlaceholder('Weight').fill('20')
+  await logOnlySet(page, '10', '3')
+
+  await expect(page.getByText('Joint pain during Curl?')).toBeVisible()
+  await expect(page.getByText('recover since the last session')).toBeHidden()
+  await option(page, 'None').click()
+  await option(page, 'Low').click()
+  await option(page, 'Too easy').click()
+
+  await expect(page.getByText('Biceps: no change to volume')).toBeVisible()
+  expect(feedbackState.adjustments).toHaveLength(0)
+})

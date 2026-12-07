@@ -122,4 +122,31 @@ describe('AddExerciseSheet', () => {
       }),
     )
   })
+
+  it('saves the chosen secondary muscle groups and never offers the primary one', async () => {
+    selectMock.mockReturnValue({ single: singleMock })
+    singleMock.mockResolvedValue({
+      data: { id: 'e-new', name: 'Dips', muscle_group: 'chest', equipment: 'bodyweight' },
+      error: null,
+    })
+    mountSheet({ open: true, isAdmin: false })
+
+    await body.find('input[type="text"]').setValue('Dips')
+    const chip = (text: string) =>
+      body.findAll('button[aria-pressed]').find((b) => b.text() === text)
+
+    expect(chip('Chest')).toBeUndefined()
+    await chip('Triceps')!.trigger('click')
+    await chip('Shoulders')!.trigger('click')
+    await chip('Shoulders')!.trigger('click')
+    expect(chip('Triceps')!.attributes('aria-pressed')).toBe('true')
+
+    const saveButton = body.findAll('button').find((b) => b.text() === 'Add exercise')!
+    await saveButton.trigger('click')
+    await flushPromises()
+
+    expect(insertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ muscle_group: 'chest', secondary_muscle_groups: ['triceps'] }),
+    )
+  })
 })
