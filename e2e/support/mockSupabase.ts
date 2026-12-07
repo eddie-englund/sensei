@@ -123,10 +123,19 @@ export async function mockWorkoutsApi(page: Page) {
     route.fulfill({ json: { is_admin: false } })
   })
 
+  // Like the real backend: after the mesocycle is ended, no active mesocycle is found.
+  let mesocycleEnded = false
+
   await page.route('**/rest/v1/mesocycles*', (route) => {
     if (route.request().method() === 'PATCH') {
-      mesocyclePatches.push(route.request().postDataJSON())
+      const patch = route.request().postDataJSON()
+      mesocyclePatches.push(patch)
+      if (patch.is_active === false) mesocycleEnded = true
       route.fulfill({ status: 204 })
+      return
+    }
+    if (mesocycleEnded) {
+      route.fulfill({ json: [] })
       return
     }
     route.fulfill({ json: { id: MESOCYCLE_ID, name: 'Test Meso', cloned_from_id: null } })
