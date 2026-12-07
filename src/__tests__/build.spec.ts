@@ -112,6 +112,7 @@ async function mountBuild(scenario: Scenario, query?: Record<string, string>) {
   const exercises = useExercisesStore(pinia)
   exercises.exercises = [
     { id: 'e1', name: 'Bench Press', muscle_group: 'Chest', equipment: 'Barbell' },
+    { id: 'e2', name: 'Lat Pulldown', muscle_group: 'Back', equipment: 'Cable' },
   ]
   exercises.loaded = true
 
@@ -290,5 +291,53 @@ describe('mesocycles/build.vue target_sets carry-through', () => {
 
     const exerciseRows = lastInsert['mesocycle_workout_exercises']!
     expect(exerciseRows[0]!.target_sets).toBe(5)
+  })
+})
+
+describe('mesocycles/build.vue exercise reorder', () => {
+  async function pickExercise(wrapper: ReturnType<typeof mount>, name: string) {
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Select exercise')!
+      .trigger('click')
+    // Each picker has its own sheet. Use the option of the sheet that is open.
+    const options = body.findAll('button').filter((b) => b.text() === name && b.isVisible())
+    await options[options.length - 1]!.trigger('click')
+  }
+
+  function rowNames(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAll('[data-reorder-key]').map((row) => row.findAll('button')[1]!.text())
+  }
+
+  it('moves an exercise with the arrow keys and saves the new order', async () => {
+    const { wrapper } = await mountBuild('none')
+
+    await wrapper.find('#mesocycle-name').setValue('Test mesocycle')
+    await pickExercise(wrapper, 'Bench Press')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Add exercise')!
+      .trigger('click')
+    await pickExercise(wrapper, 'Lat Pulldown')
+    expect(rowNames(wrapper)).toEqual(['Bench Press', 'Lat Pulldown'])
+
+    const handles = wrapper.findAll('button[aria-label^="Reorder exercise"]')
+    expect(handles).toHaveLength(2)
+
+    await handles[1]!.trigger('keydown', { key: 'ArrowUp' })
+    await flushPromises()
+    expect(rowNames(wrapper)).toEqual(['Lat Pulldown', 'Bench Press'])
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Save mesocycle'))!
+      .trigger('click')
+    await flushPromises()
+
+    const exerciseRows = lastInsert['mesocycle_workout_exercises']!
+    expect(exerciseRows.slice(0, 2)).toMatchObject([
+      { exercise_id: 'e2', order_index: 0 },
+      { exercise_id: 'e1', order_index: 1 },
+    ])
   })
 })
