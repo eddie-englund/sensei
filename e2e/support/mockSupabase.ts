@@ -627,3 +627,94 @@ export async function mockInsightsApi(page: Page, options: { empty?: boolean } =
     route.fulfill({ json: mesocycleId ? MESOCYCLE_INSIGHT_ROWS : ALL_INSIGHT_ROWS })
   })
 }
+
+export const PUBLISH_MESOCYCLE_ID = 'meso-publish'
+export const SEEDED_TEMPLATE_ID = 'template-seeded'
+
+interface TemplateFixtureRow {
+  id: string
+  name: string
+  description: string | null
+  source_mesocycle_id: string | null
+}
+
+/** The arguments of each call to the publish function. */
+export const publishRequests: Record<string, unknown>[] = []
+/** The IDs of the templates that the app deleted. */
+export const deletedTemplateIds: string[] = []
+
+/**
+ * The plan page for a coach with one private mesocycle. Call it after
+ * mockWorkoutsApi: these routes replace its profile and mesocycle routes.
+ */
+export async function mockPublishTemplateApi(
+  page: Page,
+  options: { isAdmin?: boolean; publishError?: string } = {},
+) {
+  publishRequests.length = 0
+  deletedTemplateIds.length = 0
+
+  let templates: TemplateFixtureRow[] = [
+    {
+      id: SEEDED_TEMPLATE_ID,
+      name: 'Upper Lower',
+      description: 'Four days each week.',
+      source_mesocycle_id: null,
+    },
+  ]
+
+  await page.route('**/rest/v1/profiles*', (route) => {
+    route.fulfill({ json: { is_admin: options.isAdmin ?? true } })
+  })
+
+  await page.route('**/rest/v1/mesocycles*', (route) => {
+    const row = {
+      id: PUBLISH_MESOCYCLE_ID,
+      name: 'Spring block',
+      created_at: '2026-01-01T00:00:00Z',
+      cloned_from_id: null,
+    }
+    // supabase-js asks for one object with this header (.single / .maybeSingle).
+    const wantsObject = (route.request().headers()['accept'] ?? '').includes('pgrst.object')
+    route.fulfill({ json: wantsObject ? row : [row] })
+  })
+
+  await page.route('**/rest/v1/mesocycle_templates*', (route) => {
+    const req = route.request()
+    if (req.method() === 'DELETE') {
+      const id = stripFilterPrefix(new URL(req.url()).searchParams.get('id'))
+      const removed = templates.filter((template) => template.id === id)
+      templates = templates.filter((template) => template.id !== id)
+      if (id) deletedTemplateIds.push(id)
+      route.fulfill({ json: removed.map((template) => ({ id: template.id })) })
+      return
+    }
+    route.fulfill({ json: templates })
+  })
+
+  await page.route('**/rest/v1/rpc/publish_mesocycle_as_template*', (route) => {
+    const body = route.request().postDataJSON() as {
+      p_mesocycle_id: string
+      p_name: string
+      p_description: string | null
+    }
+    publishRequests.push(body)
+
+    if (options.publishError) {
+      route.fulfill({ status: 400, json: { code: '22023', message: options.publishError } })
+      return
+    }
+
+    const id = `template-${templates.length + 1}`
+    templates = [
+      ...templates,
+      {
+        id,
+        name: body.p_name,
+        description: body.p_description,
+        source_mesocycle_id: body.p_mesocycle_id,
+      },
+    ]
+    route.fulfill({ json: id })
+  })
+}

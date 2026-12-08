@@ -1,31 +1,35 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppPageHeader from '@/components/AppPageHeader.vue'
-import { supabase } from '@/utils/supabase'
-import { useMesocyclesStore } from '@/stores/mesocycles'
+import PublishTemplateSheet from '@/components/PublishTemplateSheet.vue'
+import { useMesocyclesStore, type Mesocycle, type MesocycleTemplate } from '@/stores/mesocycles'
 import { useAuthStore } from '@/stores/auth'
-
-interface Template {
-  id: string
-  name: string
-  description: string | null
-}
 
 const router = useRouter()
 const mesocycles = useMesocyclesStore()
 const auth = useAuthStore()
-const templates = ref<Template[]>([])
 
-onMounted(async () => {
+const publishSheetOpen = ref(false)
+const publishTarget = ref<Mesocycle | null>(null)
+/** The mesocycle that was published a moment ago. Its "Live" mark pops in. */
+const justPublishedId = ref<string | null>(null)
+
+const templateBySource = computed(() => {
+  const map = new Map<string, MesocycleTemplate>()
+  for (const template of mesocycles.templates) {
+    if (template.source_mesocycle_id) map.set(template.source_mesocycle_id, template)
+  }
+  return map
+})
+
+const publishTargetTemplate = computed(() =>
+  publishTarget.value ? (templateBySource.value.get(publishTarget.value.id) ?? null) : null,
+)
+
+onMounted(() => {
   mesocycles.fetchMesocycles()
-
-  const { data } = await supabase
-    .from('mesocycle_templates')
-    .select('id,name,description')
-    .order('name')
-
-  templates.value = data ?? []
+  mesocycles.fetchTemplates()
 })
 
 function startFromScratch() {
@@ -38,6 +42,11 @@ function startFromTemplate(templateId: string) {
 
 function startFromClone(mesocycleId: string) {
   router.push({ name: '/mesocycles/build', query: { clone: mesocycleId } })
+}
+
+function openPublishSheet(mesocycle: Mesocycle) {
+  publishTarget.value = mesocycle
+  publishSheetOpen.value = true
 }
 </script>
 
@@ -62,7 +71,7 @@ function startFromClone(mesocycleId: string) {
         <h2 class="eyebrow text-mist">Predefined templates</h2>
         <div class="flex flex-col gap-2">
           <button
-            v-for="template in templates"
+            v-for="template in mesocycles.templates"
             :key="template.id"
             type="button"
             class="card px-4 py-3.5 text-left outline-none transition-colors hover:border-volt/60 focus-visible:ring-2 focus-visible:ring-volt/50"
@@ -71,7 +80,9 @@ function startFromClone(mesocycleId: string) {
             <p class="font-semibold text-chalk">{{ template.name }}</p>
             <p class="text-sm text-mist">{{ template.description }}</p>
           </button>
-          <p v-if="templates.length === 0" class="text-sm text-mist">No templates available yet.</p>
+          <p v-if="mesocycles.templates.length === 0" class="text-sm text-mist">
+            No templates available yet.
+          </p>
         </div>
       </section>
 
@@ -92,18 +103,74 @@ function startFromClone(mesocycleId: string) {
       <section v-if="mesocycles.mesocycles.length > 0" class="flex flex-col gap-3">
         <h2 class="eyebrow text-mist">Your mesocycles</h2>
         <div class="flex flex-col gap-2">
-          <button
+          <div
             v-for="mesocycle in mesocycles.mesocycles"
             :key="mesocycle.id"
-            type="button"
-            class="card px-4 py-3.5 text-left outline-none transition-colors hover:border-volt/60 focus-visible:ring-2 focus-visible:ring-volt/50"
-            @click="startFromClone(mesocycle.id)"
+            class="card flex items-stretch transition-colors hover:border-volt/60"
           >
-            <p class="font-semibold text-chalk">{{ mesocycle.name }}</p>
-            <p class="text-sm text-mist">Duplicate this mesocycle as a starting point</p>
-          </button>
+            <button
+              type="button"
+              class="min-w-0 flex-1 rounded-2xl px-4 py-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-volt/50"
+              @click="startFromClone(mesocycle.id)"
+            >
+              <p class="truncate font-semibold text-chalk">{{ mesocycle.name }}</p>
+              <p class="text-sm text-mist">Duplicate this mesocycle as a starting point</p>
+            </button>
+
+            <!-- Coach only: the stub at the end of the row publishes the mesocycle as a template. -->
+            <button
+              v-if="auth.isAdmin"
+              type="button"
+              class="eyebrow flex w-20 shrink-0 flex-col items-center justify-center gap-1.5 rounded-r-2xl border-l border-dashed outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50"
+              :class="
+                templateBySource.has(mesocycle.id)
+                  ? 'border-volt/40 bg-volt/5 text-volt hover:bg-volt/10'
+                  : 'border-line text-mist hover:bg-surface-raised hover:text-volt'
+              "
+              :aria-label="
+                templateBySource.has(mesocycle.id)
+                  ? `${mesocycle.name} is published as a template. Manage it`
+                  : `Publish ${mesocycle.name} as a template`
+              "
+              @click="openPublishSheet(mesocycle)"
+            >
+              <template v-if="templateBySource.has(mesocycle.id)">
+                <span
+                  class="h-2 w-2 rounded-full bg-volt shadow-[0_0_10px] shadow-volt/80"
+                  :class="{ 'animate-pop': justPublishedId === mesocycle.id }"
+                  aria-hidden="true"
+                />
+                Live
+              </template>
+              <template v-else>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="h-5 w-5"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"
+                  />
+                </svg>
+                Publish
+              </template>
+            </button>
+          </div>
         </div>
       </section>
     </main>
+
+    <PublishTemplateSheet
+      v-model:open="publishSheetOpen"
+      :mesocycle="publishTarget"
+      :template="publishTargetTemplate"
+      @published="justPublishedId = $event"
+      @unpublished="justPublishedId = null"
+    />
   </div>
 </template>
