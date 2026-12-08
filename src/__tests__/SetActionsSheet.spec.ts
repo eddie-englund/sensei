@@ -19,6 +19,8 @@ function mountSheet(props: {
   isLogged?: boolean
   isTrailingSet?: boolean
   marker?: SetMarker | null
+  rir?: number | null
+  targetRir?: number | null
 }) {
   const wrapper = mount(SetActionsSheet, {
     props: {
@@ -104,5 +106,21 @@ describe('SetActionsSheet', () => {
     expect(wrapper.emitted('update:open')).toEqual([[false]])
     expect(wrapper.emitted('skip')).toBeUndefined()
     expect(wrapper.emitted('remove')).toBeUndefined()
+  })
+
+  it('marks the current RIR and emits the selected RIR, then closes', async () => {
+    const wrapper = mountSheet({ open: true, rir: 2, targetRir: 2 })
+
+    expect(body.text()).toContain('Target 2')
+    expect(body.find('button[aria-label="RIR 2"]').attributes('aria-pressed')).toBe('true')
+    await body.find('button[aria-label="RIR 1"]').trigger('click')
+
+    expect(wrapper.emitted('set-rir')).toEqual([[1]])
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('hides the RIR choices for a skipped set', () => {
+    mountSheet({ open: true, isSkipped: true })
+    expect(body.find('button[aria-label="RIR 1"]').exists()).toBe(false)
   })
 })

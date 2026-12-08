@@ -538,20 +538,51 @@ function choose(label: string) {
 async function logFirstSet(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper']) {
   await wrapper.findAll('input[placeholder="Weight"]')[0]!.setValue('20')
   await wrapper.findAll('input[placeholder="Reps"]')[0]!.setValue('10')
-  await wrapper.find('input[aria-label="Reps in reserve"]').setValue('3')
   const logButton = wrapper.findAll('button').find((b) => b.attributes('aria-label') === 'Log set')!
   await logButton.trigger('click')
   await flushPromises()
 }
 
 describe('workout detail page — feedback loop', () => {
-  it('records RIR with the set and shows the target RIR', async () => {
+  it('logs a set at the target RIR and tells the user', async () => {
     const { wrapper, logSetSpy } = await mountPage(bicepsDetail())
     expect(wrapper.text()).toContain('Target RIR 2')
-    expect(wrapper.find('input[aria-label="Reps in reserve"]').attributes('placeholder')).toBe('2')
+    expect(wrapper.find('input[aria-label="Reps in reserve"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Stop with 2 reps in reserve. This set is logged as RIR 2.')
 
     await logFirstSet(wrapper)
-    expect(logSetSpy).toHaveBeenCalledWith(expect.objectContaining({ rir: 3 }))
+    expect(logSetSpy).toHaveBeenCalledWith(expect.objectContaining({ rir: 2 }))
+    expect(wrapper.text()).not.toContain('This set is logged as')
+  })
+
+  it('logs the RIR the user selects in the set sheet', async () => {
+    const { wrapper, logSetSpy } = await mountPage(bicepsDetail())
+
+    const changeButton = wrapper.findAll('button').find((b) => b.text() === 'Change RIR')!
+    await changeButton.trigger('click')
+    await body.find('button[aria-label="RIR 4"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('This set is logged as RIR 4.')
+    await logFirstSet(wrapper)
+    expect(logSetSpy).toHaveBeenCalledWith(expect.objectContaining({ rir: 4 }))
+  })
+
+  it('changes the RIR of a logged set from the set sheet', async () => {
+    const { wrapper } = await mountPage(bicepsDetail())
+    const updateSpy = vi
+      .spyOn(useWorkoutsStore(), 'updateSetRir')
+      .mockResolvedValue({ error: null })
+    await logFirstSet(wrapper)
+
+    const setButton = wrapper.findAll('button').find((b) => b.text().startsWith('Set 1'))!
+    expect(setButton.text()).toContain('RIR 2')
+    await setButton.trigger('click')
+    await body.find('button[aria-label="RIR 0"]').trigger('click')
+    await flushPromises()
+
+    expect(updateSpy).toHaveBeenCalledWith(expect.any(String), 1, 0)
+    expect(setButton.text()).toContain('RIR 0')
   })
 
   it('asks recovery, joint pain, pump and workload, then shows the plan change', async () => {

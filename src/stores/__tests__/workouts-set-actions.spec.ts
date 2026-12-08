@@ -114,6 +114,27 @@ describe('unlogSet', () => {
   })
 })
 
+describe('updateSetRir', () => {
+  it('updates only the RIR of the given set', async () => {
+    const workouts = useWorkoutsStore()
+    const { error } = await workouts.updateSetRir('exercise-1', 2, 1)
+
+    expect(error).toBeNull()
+    expect(calls).toEqual([
+      {
+        table: 'workout_sets',
+        op: 'update',
+        payload: { rir: 1 },
+        onConflict: undefined,
+        filters: [
+          { column: 'mesocycle_workout_exercise_id', value: 'exercise-1' },
+          { column: 'set_number', value: 2 },
+        ],
+      },
+    ])
+  })
+})
+
 describe('skipSet', () => {
   it('upserts a skipped row with weight/reps/completed_at cleared', async () => {
     const workouts = useWorkoutsStore()
