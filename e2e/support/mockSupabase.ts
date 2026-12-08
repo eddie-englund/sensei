@@ -548,3 +548,82 @@ export async function mockExerciseSwapApi(page: Page) {
     route.fulfill({ status: route.request().method() === 'DELETE' ? 204 : 200, json: [] })
   })
 }
+
+export interface InsightFixtureRow {
+  mesocycle_id: string
+  mesocycle_name: string
+  week_number: number
+  is_deload: boolean
+  week_start: string
+  exercise_id: string
+  exercise_name: string
+  muscle_group: string
+  sets: number
+  reps: number
+  volume: number
+  top_weight: number | null
+  top_reps: number | null
+  best_e1rm: number | null
+}
+
+function insightRow(overrides: Partial<InsightFixtureRow>): InsightFixtureRow {
+  return {
+    mesocycle_id: MESOCYCLE_ID,
+    mesocycle_name: 'Test Meso',
+    week_number: 1,
+    is_deload: false,
+    week_start: '2026-01-05',
+    exercise_id: EXERCISE_ID,
+    exercise_name: 'Bench Press',
+    muscle_group: 'chest',
+    sets: 3,
+    reps: 24,
+    volume: 2400,
+    top_weight: 100,
+    top_reps: 8,
+    best_e1rm: 100,
+    ...overrides,
+  }
+}
+
+/** The active mesocycle: two weeks of bench press. */
+export const MESOCYCLE_INSIGHT_ROWS: InsightFixtureRow[] = [
+  insightRow({}),
+  insightRow({ week_number: 2, week_start: '2026-01-12', sets: 4, reps: 30, best_e1rm: 110 }),
+]
+
+/** All time: one older mesocycle, then the active mesocycle. */
+export const ALL_INSIGHT_ROWS: InsightFixtureRow[] = [
+  insightRow({
+    mesocycle_id: 'meso-0',
+    mesocycle_name: 'Old Meso',
+    week_start: '2025-12-22',
+    exercise_id: 'exercise-squat',
+    exercise_name: 'Back Squat',
+    muscle_group: 'quads',
+    sets: 5,
+    reps: 25,
+    volume: 3000,
+    best_e1rm: 140,
+  }),
+  ...MESOCYCLE_INSIGHT_ROWS,
+]
+
+/** The mesocycle IDs that the app asked insights for. `null`: all mesocycles. */
+export const insightRequests: (string | null)[] = []
+
+export async function mockInsightsApi(page: Page, options: { empty?: boolean } = {}) {
+  insightRequests.length = 0
+
+  await page.route('**/rest/v1/rpc/insights_weekly_exercise_stats*', (route) => {
+    const body = (route.request().postDataJSON() ?? {}) as { p_mesocycle_id?: string }
+    const mesocycleId = body.p_mesocycle_id ?? null
+    insightRequests.push(mesocycleId)
+
+    if (options.empty) {
+      route.fulfill({ json: [] })
+      return
+    }
+    route.fulfill({ json: mesocycleId ? MESOCYCLE_INSIGHT_ROWS : ALL_INSIGHT_ROWS })
+  })
+}

@@ -13,6 +13,7 @@ function createTestRouter() {
       { path: '/mesocycles/plan', name: '/mesocycles/plan', component: { template: '<div />' } },
       { path: '/workouts/list', name: '/workouts/list', component: { template: '<div />' } },
       { path: '/exercises', name: '/exercises', component: { template: '<div />' } },
+      { path: '/insights', name: '/insights/', component: { template: '<div />' } },
     ],
   })
 }
@@ -39,6 +40,20 @@ describe('AppNavLinks', () => {
       .trigger('click')
 
     expect(pushSpy).toHaveBeenCalledWith({ name: '/mesocycles/plan' })
+    expect(wrapper.emitted('navigate')).toHaveLength(1)
+  })
+
+  it('navigates to insights and emits navigate', async () => {
+    const router = createTestRouter()
+    const pushSpy = vi.spyOn(router, 'push')
+    const wrapper = mount(AppNavLinks, { global: { plugins: [createPinia(), router] } })
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Insights')!
+      .trigger('click')
+
+    expect(pushSpy).toHaveBeenCalledWith({ name: '/insights/' })
     expect(wrapper.emitted('navigate')).toHaveLength(1)
   })
 

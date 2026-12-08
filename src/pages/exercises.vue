@@ -8,6 +8,7 @@ import AddExerciseSheet from '@/components/AddExerciseSheet.vue'
 import AppBadge from '@/components/AppBadge.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
+import AppSegmentedControl from '@/components/AppSegmentedControl.vue'
 
 type Scope = 'all' | 'app-wide' | 'mine'
 
@@ -45,11 +46,11 @@ const counts = computed(() => {
   }
 })
 
-const scopes: { value: Scope; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'app-wide', label: 'App-wide' },
-  { value: 'mine', label: 'Mine' },
-]
+const scopeOptions = computed<{ value: Scope; label: string; count: number }[]>(() => [
+  { value: 'all', label: 'All', count: counts.value.all },
+  { value: 'app-wide', label: 'App-wide', count: counts.value['app-wide'] },
+  { value: 'mine', label: 'Mine', count: counts.value.mine },
+])
 
 const visible = computed(() => {
   const query = debouncedSearch.value.trim().toLowerCase()
@@ -131,33 +132,7 @@ function openEdit(exercise: Exercise) {
         />
       </div>
 
-      <div
-        role="group"
-        aria-label="Show"
-        class="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1"
-      >
-        <button
-          v-for="item in scopes"
-          :key="item.value"
-          type="button"
-          :aria-pressed="scope === item.value"
-          class="flex min-h-10 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50"
-          :class="
-            scope === item.value
-              ? 'bg-volt text-ink'
-              : 'text-mist hover:bg-surface-raised hover:text-chalk'
-          "
-          @click="scope = item.value"
-        >
-          {{ item.label }}
-          <span
-            class="font-mono text-xs tabular-nums"
-            :class="scope === item.value ? 'text-ink/60' : 'text-mist/70'"
-          >
-            {{ counts[item.value] }}
-          </span>
-        </button>
-      </div>
+      <AppSegmentedControl v-model="scope" label="Show" :options="scopeOptions" />
     </div>
 
     <main class="flex flex-1 flex-col gap-7 px-5 pt-5 pb-8">

@@ -47,6 +47,25 @@ function goToWorkout(id: string) {
       <AppButton
         v-if="workouts.activeMesocycle"
         variant="icon"
+        aria-label="Mesocycle insights"
+        @click="router.push({ name: '/insights/mesocycle' })"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-5 w-5"
+          aria-hidden="true"
+        >
+          <path d="M4 20h16M7 20v-6M12 20V9M17 20V4" />
+        </svg>
+      </AppButton>
+      <AppButton
+        v-if="workouts.activeMesocycle"
+        variant="icon"
         aria-label="Mesocycle options"
         @click="actionsSheetOpen = true"
       >

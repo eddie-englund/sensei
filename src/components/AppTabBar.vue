@@ -13,7 +13,7 @@ const active = computed(() => activeNavSection(route.name))
 const tabs: {
   section: NavSection
   label: string
-  to: '/' | '/workouts/list' | '/mesocycles/plan'
+  to: '/' | '/workouts/list' | '/mesocycles/plan' | '/insights/'
   icon: string
 }[] = [
   // dumbbell
@@ -31,6 +31,13 @@ const tabs: {
     label: 'Plan',
     to: '/mesocycles/plan',
     icon: 'M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM3 10h18M8 3v4M16 3v4',
+  },
+  // rising bars
+  {
+    section: 'insights',
+    label: 'Insights',
+    to: '/insights/',
+    icon: 'M4 20h16M7 20v-6M12 20V9M17 20V4',
   },
 ]
 

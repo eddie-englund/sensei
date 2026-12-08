@@ -83,6 +83,9 @@ function goToWorkoutList() {
       <div class="flex w-full max-w-xs flex-col gap-2">
         <AppButton @click="restartMesocycle">Restart mesocycle</AppButton>
         <AppButton variant="secondary" @click="goToWorkoutList">View workouts</AppButton>
+        <AppButton variant="secondary" @click="router.push({ name: '/insights/mesocycle' })">
+          View insights
+        </AppButton>
       </div>
     </main>
   </div>

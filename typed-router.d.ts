@@ -52,6 +52,20 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/insights/': RouteRecordInfo<
+      '/insights/',
+      '/insights',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/insights/mesocycle': RouteRecordInfo<
+      '/insights/mesocycle',
+      '/insights/mesocycle',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/login': RouteRecordInfo<
       '/login',
       '/login',
@@ -126,6 +140,22 @@ declare module 'vue-router/auto-routes' {
     'src/pages/exercises.vue': {
       routes:
         | '/exercises'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/insights/index.vue': {
+      routes:
+        | '/insights/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/insights/mesocycle.vue': {
+      routes:
+        | '/insights/mesocycle'
       views:
         | never
       pathParamNames:
