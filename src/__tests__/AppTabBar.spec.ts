@@ -14,6 +14,12 @@ function createTestRouter() {
       { path: '/workouts/list', name: '/workouts/list', component: { template: '<div />' } },
       { path: '/workouts/:id', name: '/workouts/[id]', component: { template: '<div />' } },
       { path: '/exercises', name: '/exercises', component: { template: '<div />' } },
+      { path: '/insights', name: '/insights/', component: { template: '<div />' } },
+      {
+        path: '/insights/mesocycle',
+        name: '/insights/mesocycle',
+        component: { template: '<div />' },
+      },
     ],
   })
 }
@@ -42,12 +48,13 @@ afterEach(() => {
 })
 
 describe('AppTabBar', () => {
-  it('renders the four tabs', async () => {
+  it('renders the five tabs', async () => {
     const { wrapper } = await mountTabBar()
     expect(wrapper.findAll('button').map((b) => b.text())).toEqual([
       'Today',
       'Workouts',
       'Plan',
+      'Insights',
       'Account',
     ])
   })
@@ -72,6 +79,15 @@ describe('AppTabBar', () => {
 
     await tab(wrapper, 'Workouts').trigger('click')
     expect(pushSpy).toHaveBeenCalledWith({ name: '/workouts/list' })
+  })
+
+  it('opens the insights page and marks the tab as active on both insights pages', async () => {
+    const { wrapper, router } = await mountTabBar('/insights/mesocycle')
+    expect(tab(wrapper, 'Insights').attributes('aria-current')).toBe('page')
+
+    const pushSpy = vi.spyOn(router, 'push')
+    await tab(wrapper, 'Insights').trigger('click')
+    expect(pushSpy).toHaveBeenCalledWith({ name: '/insights/' })
   })
 
   it('opens the account sheet and signs out from it', async () => {

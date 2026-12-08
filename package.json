@@ -27,6 +27,7 @@
     "@fontsource/google-sans-flex": "5.3.5",
     "@supabase/supabase-js": "2.120.0",
     "@tailwindcss/vite": "4.3.5",
+    "@tanstack/charts": "1.5.0",
     "@vueuse/core": "15.1.0",
     "pinia": "4.1.0",
     "tailwindcss": "4.3.5",

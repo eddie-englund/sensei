@@ -12,7 +12,7 @@ const route = useRoute()
 const auth = useAuthStore()
 const accountOpen = ref(false)
 
-type NavTarget = '/' | '/workouts/list' | '/mesocycles/plan' | '/exercises'
+type NavTarget = '/' | '/workouts/list' | '/mesocycles/plan' | '/insights/' | '/exercises'
 
 const links: {
   section: NavSection
@@ -22,6 +22,7 @@ const links: {
   { section: 'today', label: 'Today', to: '/' },
   { section: 'workouts', label: 'View workouts', to: '/workouts/list' },
   { section: 'plan', label: 'Plan mesocycle', to: '/mesocycles/plan' },
+  { section: 'insights', label: 'Insights', to: '/insights/' },
   { section: 'exercises', label: 'Exercises', to: '/exercises' },
 ]
 
