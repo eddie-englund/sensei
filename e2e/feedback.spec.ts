@@ -11,9 +11,8 @@ function option(page: Page, label: string) {
   return page.getByRole('button', { name: new RegExp(`^${label}`) })
 }
 
-async function logOnlySet(page: Page, reps: string, rir: string) {
+async function logOnlySet(page: Page, reps: string) {
   await page.getByPlaceholder('Reps').fill(reps)
-  await page.getByLabel('Reps in reserve').fill(rir)
   await page.getByRole('button', { name: 'Log set' }).click()
 }
 
@@ -25,7 +24,7 @@ test('feedback after a stagnant session adds a set next week, with a reason the 
   await expect(page.getByText('Target RIR 2')).toBeVisible()
   await expect(page.getByPlaceholder('Weight')).toHaveValue('20')
 
-  await logOnlySet(page, '10', '2')
+  await logOnlySet(page, '10')
 
   await expect(page.getByText('How did your biceps recover since the last session?')).toBeVisible()
   await option(page, 'Recovered early').click()
@@ -56,7 +55,7 @@ test('feedback after a stagnant session adds a set next week, with a reason the 
 
 test('answering the same feedback again does not add a second set', async ({ page }) => {
   await page.goto(`/workouts/${workoutId(3)}`)
-  await logOnlySet(page, '10', '2')
+  await logOnlySet(page, '10')
   await option(page, 'Recovered early').click()
   await option(page, 'None').click()
   await option(page, 'Moderate').click()
@@ -80,7 +79,7 @@ test('the first session of a muscle group skips the recovery question and change
   feedbackState.sets = [] // nothing logged before week 1
   await page.goto(`/workouts/${workoutId(1)}`)
   await page.getByPlaceholder('Weight').fill('20')
-  await logOnlySet(page, '10', '3')
+  await logOnlySet(page, '10')
 
   await expect(page.getByText('Joint pain during Curl?')).toBeVisible()
   await expect(page.getByText('recover since the last session')).toBeHidden()
@@ -90,4 +89,23 @@ test('the first session of a muscle group skips the recovery question and change
 
   await expect(page.getByText('Biceps: no change to volume')).toBeVisible()
   expect(feedbackState.adjustments).toHaveLength(0)
+})
+
+test('a set is logged at the target RIR, or at the RIR the user selects in the set sheet', async ({
+  page,
+}) => {
+  await page.goto(`/workouts/${workoutId(3)}`)
+  await expect(page.getByText('This set is logged as RIR 2.')).toBeVisible()
+  await expect(page.getByLabel('Reps in reserve')).toBeHidden()
+
+  await page.getByRole('button', { name: 'Change RIR' }).click()
+  await page.getByRole('button', { name: 'RIR 4' }).click()
+  await expect(page.getByText('This set is logged as RIR 4.')).toBeVisible()
+
+  await logOnlySet(page, '10')
+  await expect(page.getByText('How did your biceps recover since the last session?')).toBeVisible()
+  const logged = feedbackState.sets.find(
+    (set) => set.mesocycle_workout_exercise_id === `${workoutId(3)}-curl` && set.set_number === 1,
+  )
+  expect(logged?.rir).toBe(4)
 })
