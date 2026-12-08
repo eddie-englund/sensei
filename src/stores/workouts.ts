@@ -881,6 +881,21 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     return { error }
   }
 
+  /** Changes the RIR of a set that is logged already. */
+  async function updateSetRir(
+    mesocycleWorkoutExerciseId: string,
+    setNumber: number,
+    rir: number | null,
+  ) {
+    const { error } = await supabase
+      .from('workout_sets')
+      .update({ rir })
+      .eq('mesocycle_workout_exercise_id', mesocycleWorkoutExerciseId)
+      .eq('set_number', setNumber)
+
+    return { error }
+  }
+
   async function skipSet(mesocycleWorkoutExerciseId: string, setNumber: number) {
     const { error } = await supabase.from('workout_sets').upsert(
       {
@@ -1080,6 +1095,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     fetchExerciseHistory,
     logSet,
     unlogSet,
+    updateSetRir,
     addSet,
     removeSet,
     skipSet,
