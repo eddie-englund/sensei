@@ -23,6 +23,7 @@ import { useFeedbackStore, type Adjustment } from '@/stores/feedback'
 import { useWorkoutFeedback } from '@/composables/useWorkoutFeedback'
 import { REASON_TEXT } from '@/utils/progression/labels'
 import { parseDecimalInput } from '@/utils/number'
+import { buildExerciseBlocks, supersetLetter } from '@/utils/supersets'
 
 const route = useRoute('/workouts/[id]')
 const router = useRouter()
@@ -108,6 +109,11 @@ const progress = computed(() => {
     total: sets.length,
   }
 })
+
+// Supersets and exercises done alone, in workout order.
+const blocks = computed(() =>
+  buildExerciseBlocks<SetViewModel, ExerciseDetail>(detail.value?.exercises ?? []),
+)
 
 const nextWorkoutId = ref<string | null>(null)
 const mesocycleComplete = ref(false)
@@ -348,6 +354,11 @@ async function addSet(exercise: ExerciseDetail) {
     weightIncreased: false,
   })
   draft[draftKey(exercise.id, newSetNumber)] = { weight: '', reps: '', rir: '' }
+}
+
+/** Adds one set to each exercise of a superset. */
+async function addRound(exercises: ExerciseDetail[]) {
+  for (const exercise of exercises) await addSet(exercise)
 }
 
 async function onUnlog(exercise: ExerciseDetail, set: SetViewModel) {
@@ -709,19 +720,33 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
         </section>
 
         <article
-          v-for="(exercise, exerciseIndex) in detail.exercises"
-          :key="exercise.id"
+          v-for="(block, blockIndex) in blocks"
+          :key="block.key"
           class="card flex animate-rise flex-col gap-3 p-4 transition-colors"
-          :class="isExerciseFullyLogged(exercise) ? 'border-volt/40' : ''"
-          :style="{ animationDelay: `${Math.min(exerciseIndex, 6) * 50}ms` }"
+          :class="block.exercises.every(isExerciseFullyLogged) ? 'border-volt/40' : ''"
+          :style="{ animationDelay: `${Math.min(blockIndex, 6) * 50}ms` }"
+          :aria-label="block.isSuperset ? 'Superset' : undefined"
         >
-          <div class="flex items-start gap-3">
+          <div v-if="block.isSuperset" class="flex items-center gap-2">
+            <AppBadge tone="volt">Superset</AppBadge>
+            <span class="text-sm text-mist">Alternate the exercises. No rest in a round.</span>
+          </div>
+
+          <div
+            v-for="(exercise, memberIndex) in block.exercises"
+            :key="exercise.id"
+            class="flex items-start gap-3"
+          >
             <span
               class="display pt-1 text-2xl tabular-nums"
               :class="isExerciseFullyLogged(exercise) ? 'text-volt' : 'text-mist/60'"
               aria-hidden="true"
             >
-              {{ String(exerciseIndex + 1).padStart(2, '0') }}
+              {{
+                block.isSuperset
+                  ? `${blockIndex + 1}${supersetLetter(memberIndex)}`
+                  : String(blockIndex + 1).padStart(2, '0')
+              }}
             </span>
             <div class="flex min-w-0 flex-1 flex-col">
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -777,127 +802,153 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
           </div>
 
           <div
-            v-for="(set, setIndex) in exercise.sets"
-            :key="set.setNumber"
-            class="flex items-center gap-2"
+            v-for="round in block.rounds"
+            :key="round.number"
+            class="flex flex-col gap-3"
+            :class="block.isSuperset ? 'border-l-2 border-volt/40 pl-3' : ''"
           >
-            <button
-              type="button"
-              class="eyebrow h-12 w-13 shrink-0 text-left transition-colors hover:text-chalk"
-              :class="set.completedAt !== null ? 'text-volt' : 'text-mist'"
-              @click="openSetActions(exercise, set.setNumber)"
+            <span v-if="block.isSuperset" class="eyebrow text-mist">Round {{ round.number }}</span>
+            <div
+              v-for="{ exercise, memberIndex, set, setIndex } in round.rows"
+              :key="`${exercise.id}:${set.setNumber}`"
+              class="flex items-center gap-2"
             >
-              Set {{ set.setNumber }}
-            </button>
-
-            <span
-              v-if="set.skippedAt"
-              class="eyebrow flex h-12 flex-1 items-center rounded-xl border border-dashed border-line px-3 text-mist"
-            >
-              Skipped
-            </span>
-            <span
-              v-else-if="detail.complete"
-              class="display flex h-12 flex-1 items-center text-2xl tabular-nums text-chalk"
-            >
-              {{ set.weight }} × {{ set.reps }}
-              <span v-if="set.rir !== null" class="ml-2 font-sans text-sm font-normal text-mist">
-                RIR {{ set.rir }}
-              </span>
-            </span>
-
-            <template v-else>
-              <div class="relative min-w-0 flex-1">
-                <input
-                  v-model="draft[draftKey(exercise.id, set.setNumber)]!.weight"
-                  type="text"
-                  inputmode="decimal"
-                  placeholder="Weight"
-                  :readonly="set.completedAt !== null"
-                  class="field h-12 w-full px-2 text-center font-display text-2xl font-extrabold tabular-nums placeholder:font-sans placeholder:text-sm placeholder:font-normal"
-                  :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
-                  @focus="onLockedFocus($event, exercise, set)"
-                  @input="setIndex === 0 && onFirstSetWeightInput(exercise)"
-                />
-                <span
-                  v-if="set.weightIncreased && set.completedAt === null"
-                  class="absolute -top-1.5 -left-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-volt text-[11px] font-bold text-ink"
-                  title="More weight: last week's sets were easier than the target RIR"
-                  aria-label="Weight increased"
-                >
-                  ↑
-                </span>
-              </div>
-              <div class="relative min-w-0 flex-1">
-                <input
-                  v-model="draft[draftKey(exercise.id, set.setNumber)]!.reps"
-                  type="number"
-                  inputmode="numeric"
-                  :placeholder="
-                    set.repsPlaceholder !== null ? `${set.repsPlaceholder} reps` : 'Reps'
-                  "
-                  :readonly="set.completedAt !== null"
-                  class="field h-12 w-full px-2 text-center font-display text-2xl font-extrabold tabular-nums [appearance:textfield] placeholder:font-sans placeholder:text-sm placeholder:font-normal [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
-                  @focus="onLockedFocus($event, exercise, set)"
-                />
-                <span
-                  v-if="set.marker !== null"
-                  class="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-chalk text-[10px] font-bold text-ink"
-                >
-                  M
-                </span>
-              </div>
-              <input
-                v-model="draft[draftKey(exercise.id, set.setNumber)]!.rir"
-                type="number"
-                inputmode="numeric"
-                min="0"
-                max="10"
-                aria-label="Reps in reserve"
-                :placeholder="detail.targetRir !== null ? String(detail.targetRir) : 'RIR'"
-                :readonly="set.completedAt !== null"
-                class="field h-12 w-11 shrink-0 px-1 text-center font-display text-xl font-extrabold tabular-nums [appearance:textfield] placeholder:font-sans placeholder:text-xs placeholder:font-normal [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
-                @focus="onLockedFocus($event, exercise, set)"
-              />
               <button
                 type="button"
-                :disabled="set.completedAt === null && !canLog(exercise.id, set.setNumber)"
-                class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50 disabled:cursor-not-allowed disabled:opacity-40"
-                :class="
-                  set.completedAt !== null
-                    ? 'animate-pop bg-volt text-ink shadow-[0_0_20px_-4px] shadow-volt/70'
-                    : 'border border-line bg-surface-raised text-mist hover:border-volt hover:text-volt'
+                class="eyebrow h-12 shrink-0 text-left transition-colors hover:text-chalk"
+                :class="[
+                  set.completedAt !== null ? 'text-volt' : 'text-mist',
+                  block.isSuperset ? 'w-9' : 'w-13',
+                ]"
+                :aria-label="
+                  block.isSuperset ? `${exercise.name}, set ${set.setNumber}` : undefined
                 "
-                :aria-label="set.completedAt !== null ? 'Unlog set' : 'Log set'"
-                @click="
-                  set.completedAt !== null
-                    ? onUnlog(exercise, set)
-                    : logSet(exercise.id, set.setNumber)
-                "
+                @click="openSetActions(exercise, set.setNumber)"
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  :stroke-width="set.completedAt !== null ? 2.8 : 2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="h-5 w-5"
-                  aria-hidden="true"
-                >
-                  <path d="M5 13l4 4L19 7" />
-                </svg>
+                {{
+                  block.isSuperset
+                    ? `${supersetLetter(memberIndex)}${set.setNumber}`
+                    : `Set ${set.setNumber}`
+                }}
               </button>
-            </template>
+
+              <span
+                v-if="set.skippedAt"
+                class="eyebrow flex h-12 flex-1 items-center rounded-xl border border-dashed border-line px-3 text-mist"
+              >
+                Skipped
+              </span>
+              <span
+                v-else-if="detail.complete"
+                class="display flex h-12 flex-1 items-center text-2xl tabular-nums text-chalk"
+              >
+                {{ set.weight }} × {{ set.reps }}
+                <span v-if="set.rir !== null" class="ml-2 font-sans text-sm font-normal text-mist">
+                  RIR {{ set.rir }}
+                </span>
+              </span>
+
+              <template v-else>
+                <div class="relative min-w-0 flex-1">
+                  <input
+                    v-model="draft[draftKey(exercise.id, set.setNumber)]!.weight"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="Weight"
+                    :readonly="set.completedAt !== null"
+                    class="field h-12 w-full px-2 text-center font-display text-2xl font-extrabold tabular-nums placeholder:font-sans placeholder:text-sm placeholder:font-normal"
+                    :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
+                    @focus="onLockedFocus($event, exercise, set)"
+                    @input="setIndex === 0 && onFirstSetWeightInput(exercise)"
+                  />
+                  <span
+                    v-if="set.weightIncreased && set.completedAt === null"
+                    class="absolute -top-1.5 -left-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-volt text-[11px] font-bold text-ink"
+                    title="More weight: last week's sets were easier than the target RIR"
+                    aria-label="Weight increased"
+                  >
+                    ↑
+                  </span>
+                </div>
+                <div class="relative min-w-0 flex-1">
+                  <input
+                    v-model="draft[draftKey(exercise.id, set.setNumber)]!.reps"
+                    type="number"
+                    inputmode="numeric"
+                    :placeholder="
+                      set.repsPlaceholder !== null ? `${set.repsPlaceholder} reps` : 'Reps'
+                    "
+                    :readonly="set.completedAt !== null"
+                    class="field h-12 w-full px-2 text-center font-display text-2xl font-extrabold tabular-nums [appearance:textfield] placeholder:font-sans placeholder:text-sm placeholder:font-normal [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
+                    @focus="onLockedFocus($event, exercise, set)"
+                  />
+                  <span
+                    v-if="set.marker !== null"
+                    class="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-chalk text-[10px] font-bold text-ink"
+                  >
+                    M
+                  </span>
+                </div>
+                <input
+                  v-model="draft[draftKey(exercise.id, set.setNumber)]!.rir"
+                  type="number"
+                  inputmode="numeric"
+                  min="0"
+                  max="10"
+                  aria-label="Reps in reserve"
+                  :placeholder="detail.targetRir !== null ? String(detail.targetRir) : 'RIR'"
+                  :readonly="set.completedAt !== null"
+                  class="field h-12 w-11 shrink-0 px-1 text-center font-display text-xl font-extrabold tabular-nums [appearance:textfield] placeholder:font-sans placeholder:text-xs placeholder:font-normal [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
+                  @focus="onLockedFocus($event, exercise, set)"
+                />
+                <button
+                  type="button"
+                  :disabled="set.completedAt === null && !canLog(exercise.id, set.setNumber)"
+                  class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-volt/50 disabled:cursor-not-allowed disabled:opacity-40"
+                  :class="
+                    set.completedAt !== null
+                      ? 'animate-pop bg-volt text-ink shadow-[0_0_20px_-4px] shadow-volt/70'
+                      : 'border border-line bg-surface-raised text-mist hover:border-volt hover:text-volt'
+                  "
+                  :aria-label="set.completedAt !== null ? 'Unlog set' : 'Log set'"
+                  @click="
+                    set.completedAt !== null
+                      ? onUnlog(exercise, set)
+                      : logSet(exercise.id, set.setNumber)
+                  "
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    :stroke-width="set.completedAt !== null ? 2.8 : 2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="h-5 w-5"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 13l4 4L19 7" />
+                  </svg>
+                </button>
+              </template>
+            </div>
           </div>
 
           <AppButton
-            v-if="!detail.complete"
+            v-if="!detail.complete && block.isSuperset"
             variant="ghost"
             class="-mb-1 -ml-3 self-start"
-            @click="addSet(exercise)"
+            @click="addRound(block.exercises)"
+          >
+            + Add round
+          </AppButton>
+          <AppButton
+            v-else-if="!detail.complete"
+            variant="ghost"
+            class="-mb-1 -ml-3 self-start"
+            @click="addSet(block.exercises[0]!)"
           >
             + Add set
           </AppButton>
