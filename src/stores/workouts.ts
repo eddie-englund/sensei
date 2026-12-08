@@ -93,6 +93,8 @@ export interface ExerciseDetail {
   name: string
   orderIndex: number
   targetSets: number
+  /** Adjacent exercises with the same number form a superset. Null: done alone. */
+  supersetGroup?: number | null
   sets: SetViewModel[]
   note: ExerciseNote | null
   muscleGroup: MuscleGroup | null
@@ -189,6 +191,7 @@ interface TemplateExercise {
   exercise_id: string
   order_index: number
   target_sets: number
+  superset_group: number | null
 }
 
 interface TemplateWorkout {
@@ -210,7 +213,7 @@ async function fetchWeekOnePattern(mesocycleId: string): Promise<TemplateWorkout
   const { data } = await supabase
     .from('mesocycle_workouts')
     .select(
-      'day_number, name, mesocycle_workout_exercises ( exercise_id, order_index, target_sets )',
+      'day_number, name, mesocycle_workout_exercises ( exercise_id, order_index, target_sets, superset_group )',
     )
     .eq('mesocycle_week_id', week1.id)
     .order('day_number')
@@ -275,6 +278,7 @@ async function lengthenMesocycle(
       exercise_id: exercise.exercise_id,
       order_index: exercise.order_index,
       target_sets: exercise.target_sets,
+      superset_group: exercise.superset_group ?? null,
     }))
   })
 
@@ -428,7 +432,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       .from('mesocycle_workout_exercises')
       .select(
         `
-        id, exercise_id, order_index, target_sets,
+        id, exercise_id, order_index, target_sets, superset_group,
         exercises ( name, muscle_group, secondary_muscle_groups ),
         workout_sets ( set_number, weight, reps, rir, completed_at, skipped_at ),
         exercise_week_notes ( content ),
@@ -583,6 +587,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
         name: exercise.exercises.name as string,
         orderIndex,
         targetSets,
+        supersetGroup: (exercise.superset_group as number | null | undefined) ?? null,
         sets,
         note,
         muscleGroup: (exercise.exercises.muscle_group as MuscleGroup | undefined) ?? null,

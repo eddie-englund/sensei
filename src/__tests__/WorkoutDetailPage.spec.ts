@@ -888,3 +888,89 @@ describe('workout detail page — feedback loop', () => {
     expect(resolve).not.toHaveBeenCalled()
   })
 })
+
+describe('workout detail page — supersets', () => {
+  function supersetDetail(): WorkoutDetail {
+    const base = detailFor(false)
+    const bench = { ...base.exercises[0]!, supersetGroup: 1 }
+    const row = {
+      ...base.exercises[0]!,
+      id: 'exercise-2',
+      exerciseId: 'ex-row',
+      name: 'Cable Row',
+      orderIndex: 1,
+      supersetGroup: 1,
+      sets: base.exercises[0]!.sets.map((set) => ({ ...set })),
+    }
+    const squat = {
+      ...base.exercises[0]!,
+      id: 'exercise-3',
+      exerciseId: 'ex-squat',
+      name: 'Squat',
+      orderIndex: 2,
+      sets: base.exercises[0]!.sets.map((set) => ({ ...set })),
+    }
+    return { ...base, exercises: [bench, row, squat] }
+  }
+
+  it('shows a superset in one card, with the sets in alternation', async () => {
+    const { wrapper } = await mountPage(supersetDetail())
+
+    const cards = wrapper.findAll('article')
+    expect(cards).toHaveLength(2)
+
+    const superset = cards[0]!
+    expect(superset.attributes('aria-label')).toBe('Superset')
+    expect(superset.text()).toContain('Bench Press')
+    expect(superset.text()).toContain('Cable Row')
+    expect(superset.text()).toContain('Round 1')
+    expect(superset.text()).toContain('Round 2')
+
+    const setLabels = superset
+      .findAll('button')
+      .map((button) => button.text())
+      .filter((text) => /^[AB]\d$/.test(text))
+    expect(setLabels).toEqual(['A1', 'B1', 'A2', 'B2'])
+
+    // The exercise that is done alone keeps its usual layout.
+    expect(cards[1]!.attributes('aria-label')).toBeUndefined()
+    expect(cards[1]!.text()).toContain('Set 1')
+    expect(cards[1]!.text()).not.toContain('Round')
+  })
+
+  it('logs each set of a superset for its own exercise', async () => {
+    const { wrapper, logSetSpy } = await mountPage(supersetDetail())
+    const superset = wrapper.findAll('article')[0]!
+
+    // Row order in round 1: A1 (bench), then B1 (cable row).
+    const weights = superset.findAll('input[placeholder="Weight"]')
+    const reps = superset.findAll('input[placeholder="Reps"]')
+    await weights[1]!.setValue('60')
+    await reps[1]!.setValue('12')
+    await superset.findAll('button[aria-label="Log set"]')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(logSetSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mesocycleWorkoutExerciseId: 'exercise-2',
+        setNumber: 1,
+        weight: 60,
+        reps: 12,
+      }),
+    )
+  })
+
+  it('adds a set to each exercise of the superset with "+ Add round"', async () => {
+    const { wrapper, addSetSpy } = await mountPage(supersetDetail())
+    const superset = wrapper.findAll('article')[0]!
+
+    await superset
+      .findAll('button')
+      .find((button) => button.text() === '+ Add round')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(addSetSpy.mock.calls.map((call) => call[0])).toEqual(['exercise-1', 'exercise-2'])
+    expect(superset.text()).toContain('Round 3')
+  })
+})
