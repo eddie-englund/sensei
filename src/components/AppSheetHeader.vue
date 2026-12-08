@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import AppButton from '@/components/AppButton.vue'
 
-defineProps<{ title: string }>()
+withDefaults(defineProps<{ title: string; eyebrow?: string }>(), { eyebrow: '' })
 defineEmits<{ close: [] }>()
 </script>
 
 <template>
   <div class="flex items-center justify-between gap-3">
-    <span class="display min-w-0 truncate text-2xl text-chalk">{{ title }}</span>
+    <div class="flex min-w-0 flex-col gap-1">
+      <span v-if="eyebrow" class="eyebrow truncate text-volt">{{ eyebrow }}</span>
+      <span class="display min-w-0 truncate text-2xl text-chalk">{{ title }}</span>
+    </div>
     <AppButton variant="icon" aria-label="Close" class="-mr-2" @click="$emit('close')">
       <svg
         viewBox="0 0 24 24"
