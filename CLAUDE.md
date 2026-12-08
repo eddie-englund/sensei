@@ -8,6 +8,11 @@ Sensei is a Vue 3 and Supabase app. It runs on mobile devices. It tracks workout
 
 Always respond in ASD-STE100 simplifed english format
 
+## Post work
+
+- Always close any vite, chrome, and docker processes you may have been using.
+- Always remove worktrees once a PR is made
+
 ## Styling
 
 Use Tailwind CSS for all styling.

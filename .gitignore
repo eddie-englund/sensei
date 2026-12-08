@@ -43,3 +43,7 @@ playwright-report/
 
 # Serena (code intelligence cache)
 .serena/
+
+# Worktrees
+
+.claude/worktrees
