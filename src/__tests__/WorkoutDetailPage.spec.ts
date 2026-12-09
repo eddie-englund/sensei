@@ -7,6 +7,8 @@ import { useWorkoutsStore } from '../stores/workouts'
 import { useExercisesStore } from '../stores/exercises'
 import type { WorkoutDetail } from '../stores/workouts'
 import { useFeedbackStore, type WorkoutFeedback } from '../stores/feedback'
+import { useRepGuidelinesStore } from '../stores/repGuidelines'
+import type { RepRange } from '../utils/repGuidelines'
 
 const body = new DOMWrapper(document.body)
 
@@ -107,8 +109,31 @@ function detailWithMixedSets(): WorkoutDetail {
   }
 }
 
-async function mountPage(detail: WorkoutDetail, feedbackData: Partial<WorkoutFeedback> = {}) {
+async function mountPage(
+  detail: WorkoutDetail,
+  feedbackData: Partial<WorkoutFeedback> = {},
+  repRanges: { global?: RepRange; exercises?: Record<string, RepRange> } = {},
+) {
   const pinia = createPinia()
+  const repGuidelines = useRepGuidelinesStore(pinia)
+  if (repRanges.global) repGuidelines.globalRange = repRanges.global
+  repGuidelines.exerciseRanges = repRanges.exercises ?? {}
+  vi.spyOn(repGuidelines, 'fetchGlobal').mockResolvedValue()
+  vi.spyOn(repGuidelines, 'fetchExerciseRanges').mockResolvedValue()
+  const saveRepRangeSpy = vi
+    .spyOn(repGuidelines, 'saveExerciseRange')
+    .mockImplementation(async ({ exerciseId, range }) => {
+      repGuidelines.exerciseRanges = { ...repGuidelines.exerciseRanges, [exerciseId]: range }
+      return { error: null }
+    })
+  const clearRepRangeSpy = vi
+    .spyOn(repGuidelines, 'clearExerciseRange')
+    .mockImplementation(async ({ exerciseId }) => {
+      const next = { ...repGuidelines.exerciseRanges }
+      delete next[exerciseId]
+      repGuidelines.exerciseRanges = next
+      return { error: null }
+    })
   const workouts = useWorkoutsStore(pinia)
   vi.spyOn(workouts, 'fetchWorkoutDetail').mockResolvedValue(detail)
   const addSetSpy = vi.spyOn(workouts, 'addSet').mockResolvedValue({ targetSets: 3, error: null })
@@ -166,8 +191,155 @@ async function mountPage(detail: WorkoutDetail, feedbackData: Partial<WorkoutFee
     skipSetSpy,
     unskipSetSpy,
     setSetMarkerSpy,
+    saveRepRangeSpy,
+    clearRepRangeSpy,
   }
 }
+
+describe('workout detail page — rep guidelines', () => {
+  function repsInputs(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper']) {
+    return wrapper.findAll('input[type="number"]')
+  }
+
+  it('shows the global range on the exercise', async () => {
+    const { wrapper } = await mountPage(detailFor(false))
+    expect(wrapper.find('[aria-label="Rep range 5–20"]').text()).toBe('5–20 reps')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  })
+
+  it('alerts when the typed reps are below the global range', async () => {
+    const { wrapper } = await mountPage(detailFor(false))
+
+    await repsInputs(wrapper)[0]!.setValue('3')
+
+    const alert = wrapper.find('[role="status"]')
+    expect(alert.text()).toContain('Below 5–20 reps. Decrease the weight.')
+  })
+
+  it('alerts when the typed reps are above the global range', async () => {
+    const { wrapper } = await mountPage(detailFor(false))
+
+    await repsInputs(wrapper)[1]!.setValue('21')
+
+    expect(wrapper.find('[role="status"]').text()).toContain(
+      'Above 5–20 reps. Increase the weight.',
+    )
+  })
+
+  it('holds the alert while the user types in the reps field', async () => {
+    const { wrapper } = await mountPage(detailFor(false))
+    const field = repsInputs(wrapper)[0]!
+
+    await field.trigger('focus')
+    await field.setValue('1')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+
+    await field.trigger('blur')
+    expect(wrapper.find('[role="status"]').exists()).toBe(true)
+  })
+
+  it('gives no alert for reps in the range', async () => {
+    const { wrapper } = await mountPage(detailFor(false))
+    await repsInputs(wrapper)[0]!.setValue('5')
+    await repsInputs(wrapper)[1]!.setValue('20')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  })
+
+  it('uses the range of the exercise before the global range', async () => {
+    const { wrapper } = await mountPage(
+      detailFor(false),
+      {},
+      { exercises: { 'ex-bench': { min: 8, max: 12 } } },
+    )
+
+    expect(wrapper.find('[aria-label="Rep range 8–12, set for this exercise"]').exists()).toBe(true)
+
+    // 6 and 15 agree with the global range, but not with the exercise range.
+    await repsInputs(wrapper)[0]!.setValue('6')
+    await repsInputs(wrapper)[1]!.setValue('15')
+
+    const alerts = wrapper.findAll('[role="status"]')
+    expect(alerts).toHaveLength(2)
+    expect(alerts[0]!.text()).toContain('Below 8–12 reps. Decrease the weight.')
+    expect(alerts[1]!.text()).toContain('Above 8–12 reps. Increase the weight.')
+  })
+
+  it('gives a myrep set no maximum, but keeps the minimum', async () => {
+    const detail = detailFor(false)
+    detail.exercises[0]!.sets[0]!.marker = 'myrep'
+    detail.exercises[0]!.sets[1]!.marker = 'myrep_match'
+    const { wrapper } = await mountPage(detail)
+
+    await repsInputs(wrapper)[0]!.setValue('28')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+
+    await repsInputs(wrapper)[1]!.setValue('3')
+    expect(wrapper.find('[role="status"]').text()).toContain('Below 5–20 reps.')
+  })
+
+  it('keeps the alert on a logged set', async () => {
+    const detail = detailWithMixedSets()
+    detail.exercises[0]!.sets[0]!.reps = 24
+    const { wrapper } = await mountPage(detail)
+
+    expect(wrapper.find('[role="status"]').text()).toContain('Above 5–20 reps.')
+  })
+
+  it('gives a skipped set no alert', async () => {
+    const detail = detailWithMixedSets()
+    detail.exercises[0]!.sets[0]!.reps = 2
+    detail.exercises[0]!.sets[0]!.completedAt = null
+    detail.exercises[0]!.sets[0]!.skippedAt = '2026-01-01T00:00:00Z'
+    const { wrapper } = await mountPage(detail)
+
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  })
+
+  it('saves a range for the exercise from the exercise options', async () => {
+    const { wrapper, saveRepRangeSpy } = await mountPage(detailFor(false))
+
+    await wrapper.find('[aria-label="Exercise options"]').trigger('click')
+    const action = body.findAll('button').find((b) => b.text().startsWith('Rep range'))!
+    expect(action.text()).toContain('5–20')
+    await action.trigger('click')
+
+    await body.find('#rep-range-min').setValue('8')
+    await body.find('#rep-range-max').setValue('12')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Save')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(saveRepRangeSpy).toHaveBeenCalledWith({
+      mesocycleId: 'mesocycle-1',
+      exerciseId: 'ex-bench',
+      range: { min: 8, max: 12 },
+    })
+    expect(wrapper.find('[aria-label="Rep range 8–12, set for this exercise"]').exists()).toBe(true)
+  })
+
+  it('removes the range of the exercise and uses the global range again', async () => {
+    const { wrapper, clearRepRangeSpy } = await mountPage(
+      detailFor(false),
+      {},
+      { exercises: { 'ex-bench': { min: 8, max: 12 } } },
+    )
+
+    await wrapper.find('[aria-label="Rep range 8–12, set for this exercise"]').trigger('click')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Use the global range (5–20)')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(clearRepRangeSpy).toHaveBeenCalledWith({
+      mesocycleId: 'mesocycle-1',
+      exerciseId: 'ex-bench',
+    })
+    expect(wrapper.find('[aria-label="Rep range 5–20"]').exists()).toBe(true)
+  })
+})
 
 describe('workout detail page — add set', () => {
   it('adds a new blank set row when "+ Add set" is clicked', async () => {

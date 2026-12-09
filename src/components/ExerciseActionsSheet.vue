@@ -3,10 +3,16 @@ import AppBottomSheet from '@/components/AppBottomSheet.vue'
 import AppSheetHeader from '@/components/AppSheetHeader.vue'
 import AppSheetAction from '@/components/AppSheetAction.vue'
 
-withDefaults(defineProps<{ exerciseName: string; feedbackAvailable?: boolean }>(), {
-  feedbackAvailable: false,
-})
-const emit = defineEmits<{ 'view-history': []; swap: []; feedback: [] }>()
+withDefaults(
+  defineProps<{
+    exerciseName: string
+    feedbackAvailable?: boolean
+    /** The rep range that applies to the exercise, for example "8–12". */
+    repRangeLabel?: string
+  }>(),
+  { feedbackAvailable: false, repRangeLabel: '' },
+)
+const emit = defineEmits<{ 'view-history': []; swap: []; feedback: []; 'rep-range': [] }>()
 const open = defineModel<boolean>('open', { default: false })
 
 function close() {
@@ -23,6 +29,11 @@ function chooseFeedback() {
   emit('feedback')
 }
 
+function chooseRepRange() {
+  close()
+  emit('rep-range')
+}
+
 function chooseSwap() {
   close()
   emit('swap')
@@ -37,6 +48,13 @@ function chooseSwap() {
 
     <AppSheetAction v-if="feedbackAvailable" @click="chooseFeedback">
       Feedback and joint pain
+    </AppSheetAction>
+
+    <AppSheetAction @click="chooseRepRange">
+      Rep range
+      <span v-if="repRangeLabel" class="display shrink-0 text-xl tabular-nums text-mist">
+        {{ repRangeLabel }}
+      </span>
     </AppSheetAction>
 
     <AppSheetAction @click="chooseSwap"> Swap exercise </AppSheetAction>

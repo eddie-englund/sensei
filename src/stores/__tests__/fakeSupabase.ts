@@ -143,6 +143,10 @@ export function createFakeClient(db: FakeDb) {
         single = true
         return chain
       },
+      maybeSingle: () => {
+        single = true
+        return chain
+      },
       then: (resolve: (value: unknown) => void) => resolve(run()),
     }
     return chain
