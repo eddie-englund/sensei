@@ -241,7 +241,9 @@ export async function mockFeedbackApi(page: Page) {
       return
     }
 
-    route.fulfill({ json: [{ order_index: 0, workout_sets: setsOf(rowId(week)) }] })
+    route.fulfill({
+      json: [{ order_index: 0, exercise_id: EXERCISE_ID, workout_sets: setsOf(rowId(week)) }],
+    })
   })
 
   await page.route('**/rest/v1/workout_sets*', (route) => {

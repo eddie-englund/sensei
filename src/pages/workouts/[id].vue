@@ -22,6 +22,7 @@ import AppBadge from '@/components/AppBadge.vue'
 import { useFeedbackStore, type Adjustment } from '@/stores/feedback'
 import { useWorkoutFeedback } from '@/composables/useWorkoutFeedback'
 import { REASON_TEXT } from '@/utils/progression/labels'
+import { DELOAD_CONFIG } from '@/utils/progression/deload'
 import { parseDecimalInput } from '@/utils/number'
 import { buildExerciseBlocks, supersetLetter } from '@/utils/supersets'
 import RepRangeSheet from '@/components/RepRangeSheet.vue'
@@ -66,6 +67,8 @@ const openSwapAfterFeedback = ref(false)
 const feedback = useWorkoutFeedback(detail, {
   async onJointPainALot(exercise) {
     await skipRemainingSets(exercise)
+    // The deload is the last week: there are no later weeks to swap for.
+    if (detail.value?.isDeload) return
     actionsSheetExercise.value = exercise
     swapRecommendation.value = `You reported a lot of joint pain on ${exercise.name}. The remaining sets are skipped. Pick a replacement for the later weeks.`
     // The save can finish after the user closed the questions: then there is
@@ -132,6 +135,24 @@ const blocks = computed(() =>
 
 const nextWorkoutId = ref<string | null>(null)
 const mesocycleComplete = ref(false)
+
+const deloadFacts = [
+  {
+    label: 'Weight',
+    value: `${Math.round(DELOAD_CONFIG.weightFraction * 100)}%`,
+    detail: 'of last week',
+  },
+  {
+    label: 'Reps',
+    value: `${Math.round(DELOAD_CONFIG.minRepsFraction * 100)}–100%`,
+    detail: 'of last week',
+  },
+  {
+    label: 'Sets',
+    value: String(DELOAD_CONFIG.setsPerMuscleGroup),
+    detail: 'per muscle group',
+  },
+]
 
 function draftKey(exerciseId: string, setNumber: number) {
   return `${exerciseId}:${setNumber}`
@@ -220,7 +241,8 @@ function repRangeFor(exercise: ExerciseDetail) {
 
 /** The alert for a set with reps out of the range. Null: no alert. */
 function repAlertFor(exercise: ExerciseDetail, set: SetViewModel): RepAlert | null {
-  if (set.skippedAt !== null) return null
+  // Deload reps come from the week before, not from the rep range.
+  if (set.skippedAt !== null || detail.value?.isDeload) return null
 
   let reps: number | null = set.reps
   if (set.completedAt === null) {
@@ -459,7 +481,11 @@ async function dismissDeload() {
 }
 
 async function addSet(exercise: ExerciseDetail) {
-  const { targetSets, error } = await workouts.addSet(exercise.id, exercise.targetSets)
+  // The set counts of a deload week are calculated, not stored. An added set
+  // is an extra set: it stays when the user logs it.
+  const { targetSets, error } = detail.value?.isDeload
+    ? { targetSets: exercise.targetSets + 1, error: null }
+    : await workouts.addSet(exercise.id, exercise.targetSets)
   if (error || targetSets === null) return
 
   const newSetNumber = exercise.sets.reduce((max, set) => Math.max(max, set.setNumber), 0) + 1
@@ -547,7 +573,9 @@ async function onUnskipSet() {
 }
 
 function onChooseRemove() {
-  removeScopeOpen.value = true
+  // The deload is the last week: there are no later weeks to choose.
+  if (detail.value?.isDeload) void onRemoveSet('week')
+  else removeScopeOpen.value = true
 }
 
 async function onRemoveSet(scope: 'week' | 'mesocycle') {
@@ -668,7 +696,9 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
       :eyebrow="
         detail
           ? `Week ${detail.weekNumber}${detail.isDeload ? ' · Deload' : ''}${
-              detail.targetRir !== null ? ` · Target RIR ${detail.targetRir}` : ''
+              detail.targetRir !== null
+                ? ` · Target RIR ${detail.targetRir}${detail.isDeload ? '+' : ''}`
+                : ''
             }`
           : undefined
       "
@@ -864,6 +894,32 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
           </div>
         </section>
 
+        <section
+          v-if="detail.isDeload"
+          class="card flex animate-rise flex-col gap-3 p-4"
+          aria-label="Deload week"
+        >
+          <div class="flex flex-col gap-1">
+            <span class="eyebrow text-volt">Deload week</span>
+            <p class="text-base font-semibold text-chalk">Easy sets. Recover for the next block.</p>
+            <p class="text-sm text-mist">
+              The app set the weights, reps, and sets from your results of last week. Stop each set
+              with {{ DELOAD_CONFIG.minRir }} or more reps in reserve.
+            </p>
+          </div>
+          <dl class="grid grid-cols-3 gap-2">
+            <div
+              v-for="item in deloadFacts"
+              :key="item.label"
+              class="flex flex-col gap-0.5 rounded-xl border border-line bg-surface-raised px-3 py-2"
+            >
+              <dt class="eyebrow text-mist">{{ item.label }}</dt>
+              <dd class="display text-2xl tabular-nums text-chalk">{{ item.value }}</dd>
+              <dd class="text-xs leading-snug text-mist">{{ item.detail }}</dd>
+            </div>
+          </dl>
+        </section>
+
         <article
           v-for="(block, blockIndex) in blocks"
           :key="block.key"
@@ -960,6 +1016,15 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
               </svg>
             </AppButton>
           </div>
+
+          <p
+            v-if="
+              detail.isDeload && block.exercises.every((exercise) => exercise.sets.length === 0)
+            "
+            class="rounded-xl border border-dashed border-line px-3 py-2.5 text-sm text-mist"
+          >
+            0 sets this week. Other exercises have the deload sets of this muscle group.
+          </p>
 
           <div
             v-for="round in block.rounds"
@@ -1147,8 +1212,8 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                 class="-mt-1 flex items-center justify-between gap-3 text-xs leading-snug text-mist"
               >
                 <span>
-                  Stop with {{ detail.targetRir }} {{ detail.targetRir === 1 ? 'rep' : 'reps' }} in
-                  reserve. This set is logged as
+                  Stop with {{ detail.targetRir }} {{ detail.isDeload ? 'or more ' : ''
+                  }}{{ detail.targetRir === 1 ? 'rep' : 'reps' }} in reserve. This set is logged as
                   <span class="font-medium text-chalk">RIR {{ effectiveRir(exercise, set) }}</span>.
                 </span>
                 <button
