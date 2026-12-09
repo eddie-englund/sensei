@@ -93,13 +93,13 @@ function removeExercise(workout: BuilderWorkout, exerciseKey: string) {
   normalizeSupersets(workout.exercises)
 }
 
-const SET_TYPE_CYCLE: (SetMarker | null)[] = [null, 'myrep', 'myrep_match']
-const SET_TYPE_NAME = { normal: 'Normal', myrep: 'Myrep', myrep_match: 'Myrep match' }
-const SET_TYPE_TAG = { normal: '', myrep: 'Myo', myrep_match: 'Match' }
+const SET_TYPE_CYCLE: (SetMarker | null)[] = [null, 'myo_rep', 'myo_rep_match']
+const SET_TYPE_NAME = { normal: 'Normal', myo_rep: 'Myo-rep', myo_rep_match: 'Myo-rep match' }
+const SET_TYPE_TAG = { normal: '', myo_rep: 'Myo', myo_rep_match: 'Match' }
 const SET_TYPE_CLASSES = {
   normal: 'border border-line text-mist hover:border-chalk/50 hover:text-chalk',
-  myrep: 'border border-chalk bg-chalk font-semibold text-ink',
-  myrep_match: 'border border-chalk font-semibold text-chalk',
+  myo_rep: 'border border-chalk bg-chalk font-semibold text-ink',
+  myo_rep_match: 'border border-chalk font-semibold text-chalk',
 }
 
 /** The number of set chips to show. The field can hold an empty or invalid value. */
@@ -507,7 +507,7 @@ async function persistMesocycle() {
             for that muscle group.
           </p>
           <p class="text-sm text-mist">
-            Tap a set number to change its type: normal, myrep, or myrep match. Tap
+            Tap a set number to change its type: normal, myo-rep, or myo-rep match. Tap
             <span class="text-chalk">Superset</span> to do an exercise and the next one in
             alternation, with no rest between them.
           </p>

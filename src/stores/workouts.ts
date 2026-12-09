@@ -64,7 +64,7 @@ export interface WeekSummary {
   workouts: WorkoutSummary[]
 }
 
-export type SetMarker = 'myrep' | 'myrep_match'
+export type SetMarker = 'myo_rep' | 'myo_rep_match'
 
 export interface SetViewModel {
   setNumber: number
@@ -565,7 +565,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
             weightIncreased: suggestion?.weightIncreased ?? false,
             rir: logged?.rir ?? null,
             repsPrefill:
-              marker === 'myrep_match' && !logged && reference?.reps != null
+              marker === 'myo_rep_match' && !logged && reference?.reps != null
                 ? reference.reps
                 : null,
             marker,

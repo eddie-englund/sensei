@@ -374,12 +374,12 @@ describe('mesocycles/build.vue set types and supersets', () => {
     expect(wrapper.findAll('button[aria-label*=" type: "]')).toHaveLength(3)
     expect(setChip(wrapper, 2).attributes('aria-label')).toContain('Normal')
 
-    // One press: myrep. Two presses: myrep match. Three presses: normal again.
+    // One press: myo-rep. Two presses: myo-rep match. Three presses: normal again.
     await setChip(wrapper, 2).trigger('click')
-    expect(setChip(wrapper, 2).attributes('aria-label')).toContain('Myrep.')
+    expect(setChip(wrapper, 2).attributes('aria-label')).toContain('Myo-rep.')
     await setChip(wrapper, 3).trigger('click')
     await setChip(wrapper, 3).trigger('click')
-    expect(setChip(wrapper, 3).attributes('aria-label')).toContain('Myrep match')
+    expect(setChip(wrapper, 3).attributes('aria-label')).toContain('Myo-rep match')
     for (let press = 0; press < 3; press++) await setChip(wrapper, 1).trigger('click')
     expect(setChip(wrapper, 1).attributes('aria-label')).toContain('Normal')
 
@@ -390,13 +390,13 @@ describe('mesocycles/build.vue set types and supersets', () => {
         mesocycle_id: 'mesocycles-id',
         exercise_id: 'e1',
         set_number: 2,
-        marker_type: 'myrep',
+        marker_type: 'myo_rep',
       },
       {
         mesocycle_id: 'mesocycles-id',
         exercise_id: 'e1',
         set_number: 3,
-        marker_type: 'myrep_match',
+        marker_type: 'myo_rep_match',
       },
     ])
   })
@@ -477,14 +477,14 @@ describe('mesocycles/build.vue set types and supersets', () => {
       },
     ])
     setReadResponse('exercise_set_markers', [
-      { exercise_id: 'e2', set_number: 2, marker_type: 'myrep_match' },
+      { exercise_id: 'e2', set_number: 2, marker_type: 'myo_rep_match' },
     ])
 
     const { wrapper } = await mountBuild('none', { clone: 'source-1' })
 
     expect(wrapper.findAll('[data-superset]')).toHaveLength(2)
     expect(supersetToggles(wrapper)[0]!.attributes('aria-pressed')).toBe('true')
-    const matchChips = wrapper.findAll('button[aria-label^="Set 2 type: Myrep match"]')
+    const matchChips = wrapper.findAll('button[aria-label^="Set 2 type: Myo-rep match"]')
     expect(matchChips).toHaveLength(1)
   })
 })

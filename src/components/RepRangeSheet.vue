@@ -153,7 +153,7 @@ const fields = [
 
     <p v-if="errorMessage" class="text-sm text-ember" role="alert">{{ errorMessage }}</p>
     <p v-else class="text-xs leading-relaxed text-mist">
-      Myrep sets have no maximum. The minimum applies to all sets.
+      Myo-rep sets have no maximum. The minimum applies to all sets.
     </p>
 
     <AppButton :disabled="!draft" @click="save">Save</AppButton>

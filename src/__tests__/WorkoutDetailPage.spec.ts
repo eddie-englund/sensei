@@ -264,10 +264,10 @@ describe('workout detail page — rep guidelines', () => {
     expect(alerts[1]!.text()).toContain('Above 8–12 reps. Increase the weight.')
   })
 
-  it('gives a myrep set no maximum, but keeps the minimum', async () => {
+  it('gives a myo-rep set no maximum, but keeps the minimum', async () => {
     const detail = detailFor(false)
-    detail.exercises[0]!.sets[0]!.marker = 'myrep'
-    detail.exercises[0]!.sets[1]!.marker = 'myrep_match'
+    detail.exercises[0]!.sets[0]!.marker = 'myo_rep'
+    detail.exercises[0]!.sets[1]!.marker = 'myo_rep_match'
     const { wrapper } = await mountPage(detail)
 
     await repsInputs(wrapper)[0]!.setValue('28')
@@ -642,28 +642,28 @@ describe('workout detail page — remove set', () => {
   })
 })
 
-describe('workout detail page — myrep markers', () => {
-  it('sets the Myrep marker, shows the M badge, and toggles it off when picked again', async () => {
+describe('workout detail page — myo-rep markers', () => {
+  it('sets the Myo-rep marker, shows the M badge, and toggles it off when picked again', async () => {
     const { wrapper, setSetMarkerSpy } = await mountPage(detailFor(false))
 
     const setButton = wrapper.findAll('button').find((b) => b.text() === 'Set 1')!
     await setButton.trigger('click')
 
-    const myrepAction = body.findAll('button').find((b) => b.text() === 'Myrep')!
-    await myrepAction.trigger('click')
+    const myoRepAction = body.findAll('button').find((b) => b.text() === 'Myo-rep')!
+    await myoRepAction.trigger('click')
     await flushPromises()
 
     expect(setSetMarkerSpy).toHaveBeenCalledWith({
       mesocycleId: 'mesocycle-1',
       exerciseId: 'ex-bench',
       setNumber: 1,
-      marker: 'myrep',
+      marker: 'myo_rep',
     })
     expect(wrapper.findAll('span').some((s) => s.text() === 'M')).toBe(true)
 
     await setButton.trigger('click')
-    const myrepAgain = body.findAll('button').find((b) => b.text() === 'Myrep')!
-    await myrepAgain.trigger('click')
+    const myoRepAgain = body.findAll('button').find((b) => b.text() === 'Myo-rep')!
+    await myoRepAgain.trigger('click')
     await flushPromises()
 
     expect(setSetMarkerSpy).toHaveBeenLastCalledWith({
@@ -675,23 +675,23 @@ describe('workout detail page — myrep markers', () => {
     expect(wrapper.findAll('span').some((s) => s.text() === 'M')).toBe(false)
   })
 
-  it('switches from Myrep to Myrep match', async () => {
+  it('switches from Myo-rep to Myo-rep match', async () => {
     const detail = detailFor(false)
-    detail.exercises[0]!.sets[0]!.marker = 'myrep'
+    detail.exercises[0]!.sets[0]!.marker = 'myo_rep'
     const { wrapper, setSetMarkerSpy } = await mountPage(detail)
 
     const setButton = wrapper.findAll('button').find((b) => b.text() === 'Set 1')!
     await setButton.trigger('click')
 
-    const myrepMatchAction = body.findAll('button').find((b) => b.text() === 'Myrep match')!
-    await myrepMatchAction.trigger('click')
+    const myoRepMatchAction = body.findAll('button').find((b) => b.text() === 'Myo-rep match')!
+    await myoRepMatchAction.trigger('click')
     await flushPromises()
 
     expect(setSetMarkerSpy).toHaveBeenCalledWith({
       mesocycleId: 'mesocycle-1',
       exerciseId: 'ex-bench',
       setNumber: 1,
-      marker: 'myrep_match',
+      marker: 'myo_rep_match',
     })
   })
 })

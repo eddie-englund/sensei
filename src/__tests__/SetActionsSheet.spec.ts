@@ -84,19 +84,19 @@ describe('SetActionsSheet', () => {
 
   it('emits set-marker with the picked marker', async () => {
     const wrapper = mountSheet({ open: true })
-    const myrepButton = body.findAll('button').find((b) => b.text() === 'Myrep')!
-    await myrepButton.trigger('click')
+    const myoRepButton = body.findAll('button').find((b) => b.text() === 'Myo-rep')!
+    await myoRepButton.trigger('click')
 
-    expect(wrapper.emitted('set-marker')).toEqual([['myrep']])
+    expect(wrapper.emitted('set-marker')).toEqual([['myo_rep']])
   })
 
   it('shows a checkmark on the active marker row, and none for the other', () => {
-    mountSheet({ open: true, marker: 'myrep_match' })
+    mountSheet({ open: true, marker: 'myo_rep_match' })
 
-    const myrepRow = body.findAll('button').find((b) => b.text() === 'Myrep')!
-    const myrepMatchRow = body.findAll('button').find((b) => b.text() === 'Myrep match')!
-    expect(myrepRow.find('svg').exists()).toBe(false)
-    expect(myrepMatchRow.find('svg').exists()).toBe(true)
+    const myoRepRow = body.findAll('button').find((b) => b.text() === 'Myo-rep')!
+    const myoRepMatchRow = body.findAll('button').find((b) => b.text() === 'Myo-rep match')!
+    expect(myoRepRow.find('svg').exists()).toBe(false)
+    expect(myoRepMatchRow.find('svg').exists()).toBe(true)
   })
 
   it('closes on Escape without emitting anything', async () => {

@@ -310,13 +310,13 @@ describe('removeSet', () => {
 })
 
 describe('setSetMarker', () => {
-  it('upserts a myrep marker', async () => {
+  it('upserts a myo-rep marker', async () => {
     const workouts = useWorkoutsStore()
     const { error } = await workouts.setSetMarker({
       mesocycleId: 'meso-1',
       exerciseId: 'exercise-bench',
       setNumber: 2,
-      marker: 'myrep',
+      marker: 'myo_rep',
     })
 
     expect(error).toBeNull()
@@ -328,7 +328,7 @@ describe('setSetMarker', () => {
           mesocycle_id: 'meso-1',
           exercise_id: 'exercise-bench',
           set_number: 2,
-          marker_type: 'myrep',
+          marker_type: 'myo_rep',
         },
         onConflict: 'mesocycle_id,exercise_id,set_number',
         filters: [],
@@ -336,17 +336,17 @@ describe('setSetMarker', () => {
     ])
   })
 
-  it('upserts a myrep_match marker', async () => {
+  it('upserts a myo_rep_match marker', async () => {
     const workouts = useWorkoutsStore()
     const { error } = await workouts.setSetMarker({
       mesocycleId: 'meso-1',
       exerciseId: 'exercise-bench',
       setNumber: 2,
-      marker: 'myrep_match',
+      marker: 'myo_rep_match',
     })
 
     expect(error).toBeNull()
-    expect(calls[0]!.payload).toMatchObject({ marker_type: 'myrep_match' })
+    expect(calls[0]!.payload).toMatchObject({ marker_type: 'myo_rep_match' })
   })
 
   it('deletes the marker row when set to null', async () => {

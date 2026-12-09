@@ -45,15 +45,15 @@ describe('checkReps', () => {
     })
   })
 
-  it('gives myrep sets no maximum', () => {
-    expect(checkReps(30, DEFAULT_REP_RANGE, 'myrep')).toBeNull()
-    expect(checkReps(30, DEFAULT_REP_RANGE, 'myrep_match')).toBeNull()
-    expect(checkReps(30, { min: 8, max: 12 }, 'myrep')).toBeNull()
+  it('gives myo-rep sets no maximum', () => {
+    expect(checkReps(30, DEFAULT_REP_RANGE, 'myo_rep')).toBeNull()
+    expect(checkReps(30, DEFAULT_REP_RANGE, 'myo_rep_match')).toBeNull()
+    expect(checkReps(30, { min: 8, max: 12 }, 'myo_rep')).toBeNull()
   })
 
-  it('keeps the minimum for myrep sets', () => {
-    expect(checkReps(3, DEFAULT_REP_RANGE, 'myrep')?.kind).toBe('below')
-    expect(checkReps(3, DEFAULT_REP_RANGE, 'myrep_match')?.kind).toBe('below')
+  it('keeps the minimum for myo-rep sets', () => {
+    expect(checkReps(3, DEFAULT_REP_RANGE, 'myo_rep')?.kind).toBe('below')
+    expect(checkReps(3, DEFAULT_REP_RANGE, 'myo_rep_match')?.kind).toBe('below')
   })
 
   it('gives no alert when there is no rep count', () => {
@@ -64,9 +64,9 @@ describe('checkReps', () => {
 })
 
 describe('isExemptFromMax', () => {
-  it('is true only for the myrep markers', () => {
-    expect(isExemptFromMax('myrep')).toBe(true)
-    expect(isExemptFromMax('myrep_match')).toBe(true)
+  it('is true only for the myo-rep markers', () => {
+    expect(isExemptFromMax('myo_rep')).toBe(true)
+    expect(isExemptFromMax('myo_rep_match')).toBe(true)
     expect(isExemptFromMax(null)).toBe(false)
     expect(isExemptFromMax(undefined)).toBe(false)
   })

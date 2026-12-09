@@ -120,10 +120,10 @@ function chooseMarker(marker: SetMarker) {
       Remove set
     </AppSheetAction>
 
-    <AppSheetAction @click="chooseMarker('myrep')">
-      Myrep
+    <AppSheetAction @click="chooseMarker('myo_rep')">
+      Myo-rep
       <svg
-        v-if="props.marker === 'myrep'"
+        v-if="props.marker === 'myo_rep'"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -136,10 +136,10 @@ function chooseMarker(marker: SetMarker) {
       </svg>
     </AppSheetAction>
 
-    <AppSheetAction @click="chooseMarker('myrep_match')">
-      Myrep match
+    <AppSheetAction @click="chooseMarker('myo_rep_match')">
+      Myo-rep match
       <svg
-        v-if="props.marker === 'myrep_match'"
+        v-if="props.marker === 'myo_rep_match'"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

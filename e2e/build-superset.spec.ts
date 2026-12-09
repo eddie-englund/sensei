@@ -78,12 +78,12 @@ test('a superset and the set types are saved with the mesocycle', async ({ page 
   await expect(supersetToggles(page).nth(0)).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('[data-superset]')).toHaveCount(2)
 
-  // Bench press, set 2: one press makes it a myrep set.
+  // Bench press, set 2: one press makes it a myo-rep set.
   const benchSetTwo = rows(page)
     .nth(0)
     .getByRole('button', { name: /^Set 2 type/ })
   await benchSetTwo.click()
-  await expect(benchSetTwo).toHaveAccessibleName(/Myrep\./)
+  await expect(benchSetTwo).toHaveAccessibleName(/Myo-rep\./)
   await expect(benchSetTwo).toHaveText(/2\s*Myo/i)
 
   await page.getByRole('button', { name: 'Save mesocycle' }).click()
@@ -101,7 +101,7 @@ test('a superset and the set types are saved with the mesocycle', async ({ page 
   expect(exerciseRows.filter((row) => row.superset_group === 1)).toHaveLength(weekCount * 2)
 
   expect(inserted['exercise_set_markers']).toMatchObject([
-    { exercise_id: 'e-bench', set_number: 2, marker_type: 'myrep' },
+    { exercise_id: 'e-bench', set_number: 2, marker_type: 'myo_rep' },
   ])
 })
 
