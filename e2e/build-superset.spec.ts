@@ -34,9 +34,9 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/rest/v1/exercises*', (route) =>
     route.fulfill({
       json: [
-        { id: 'e-bench', name: 'Bench Press', muscle_group: 'Chest', equipment: 'Barbell' },
-        { id: 'e-row', name: 'Cable Row', muscle_group: 'Back', equipment: 'Cable' },
-        { id: 'e-squat', name: 'Belt Squat', muscle_group: 'Legs', equipment: 'Machine' },
+        { id: 'e-bench', name: 'Bench Press', muscle_group: 'chest', equipment: 'Barbell' },
+        { id: 'e-row', name: 'Cable Row', muscle_group: 'back', equipment: 'Cable' },
+        { id: 'e-squat', name: 'Belt Squat', muscle_group: 'quads', equipment: 'Machine' },
       ],
     }),
   )
@@ -79,7 +79,9 @@ test('a superset and the set types are saved with the mesocycle', async ({ page 
   await expect(page.locator('[data-superset]')).toHaveCount(2)
 
   // Bench press, set 2: one press makes it a myrep set.
-  const benchSetTwo = rows(page).nth(0).getByRole('button', { name: /^Set 2 type/ })
+  const benchSetTwo = rows(page)
+    .nth(0)
+    .getByRole('button', { name: /^Set 2 type/ })
   await benchSetTwo.click()
   await expect(benchSetTwo).toHaveAccessibleName(/Myrep\./)
   await expect(benchSetTwo).toHaveText(/2\s*Myo/i)

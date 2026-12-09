@@ -5,6 +5,7 @@ import AppSheetHeader from '@/components/AppSheetHeader.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
+import { useExerciseSlot } from '@/composables/useExerciseSlot'
 
 type SwapScope = 'week' | 'mesocycle' | 'later'
 
@@ -28,6 +29,11 @@ const open = defineModel<boolean>('open', { default: false })
 const selectedExerciseId = ref<string | null>(null)
 const scope = ref<SwapScope>('week')
 const showConfirm = ref(false)
+
+const { muscleGroupOf } = useExerciseSlot()
+
+/** The picker shows the exercises of the same muscle group first. */
+const muscleGroup = computed(() => muscleGroupOf(props.currentExerciseId) ?? null)
 
 const canSwap = computed(
   () => selectedExerciseId.value !== null && selectedExerciseId.value !== props.currentExerciseId,
@@ -82,7 +88,7 @@ function confirmSwap() {
       {{ recommendation }}
     </p>
 
-    <ExercisePicker v-model="selectedExerciseId" />
+    <ExercisePicker v-model="selectedExerciseId" :muscle-group="muscleGroup" allow-all-muscles />
 
     <div class="flex flex-col">
       <label v-if="recommendation" class="flex min-h-11 items-center gap-3 text-sm text-chalk">

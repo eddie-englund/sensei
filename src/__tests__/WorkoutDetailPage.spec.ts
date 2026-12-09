@@ -137,8 +137,8 @@ async function mountPage(detail: WorkoutDetail, feedbackData: Partial<WorkoutFee
 
   const exercises = useExercisesStore(pinia)
   exercises.exercises = [
-    { id: 'ex-bench', name: 'Bench Press', muscle_group: 'Chest', equipment: 'Barbell' },
-    { id: 'ex-squat', name: 'Squat', muscle_group: 'Legs', equipment: 'Barbell' },
+    { id: 'ex-bench', name: 'Bench Press', muscle_group: 'chest', equipment: 'Barbell' },
+    { id: 'ex-squat', name: 'Squat', muscle_group: 'quads', equipment: 'Barbell' },
   ]
   exercises.loaded = true
 
@@ -260,6 +260,10 @@ describe('workout detail page — exercise swap', () => {
 
     const picker = body.findAll('button').find((b) => b.text() === 'Select exercise')!
     await picker.trigger('click')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'All muscles')!
+      .trigger('click')
     const squatOption = body.findAll('button').find((b) => b.text() === 'Squat')!
     await squatOption.trigger('click')
 
@@ -283,6 +287,10 @@ describe('workout detail page — exercise swap', () => {
 
     const picker = body.findAll('button').find((b) => b.text() === 'Select exercise')!
     await picker.trigger('click')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'All muscles')!
+      .trigger('click')
     const squatOption = body.findAll('button').find((b) => b.text() === 'Squat')!
     await squatOption.trigger('click')
 

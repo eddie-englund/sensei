@@ -9,6 +9,9 @@ import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
+import MuscleGroupPicker from '@/components/MuscleGroupPicker.vue'
+import { useExercisesStore } from '@/stores/exercises'
+import { useExerciseSlot } from '@/composables/useExerciseSlot'
 import { useDragReorder } from '@/composables/useDragReorder'
 import {
   joinSurroundingSuperset,
@@ -19,6 +22,8 @@ import {
 
 interface BuilderExercise {
   key: string
+  /** The muscle group that this row trains. The exercise list shows only this group. */
+  muscleGroup: string | null
   exerciseId: string | null
   targetSets: number
   /** The type of each set, by position. A missing or null entry is a normal set. */
@@ -39,6 +44,8 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const workoutsStore = useWorkoutsStore()
+const exercisesStore = useExercisesStore()
+const { muscleGroupOf, setMuscleGroup, setExercise } = useExerciseSlot()
 
 const name = ref('')
 const weekCount = ref(4)
@@ -57,6 +64,7 @@ const hasIncompleteActiveMesocycle = computed(
 function newExercise(): BuilderExercise {
   return {
     key: crypto.randomUUID(),
+    muscleGroup: null,
     exerciseId: null,
     targetSets: 2,
     setTypes: [],
@@ -191,6 +199,7 @@ async function loadStructure(options: {
       .filter((exercise: SourceRow) => exercise[options.exercisesParentColumn] === workout.id)
       .map((exercise: SourceRow) => ({
         key: crypto.randomUUID(),
+        muscleGroup: muscleGroupOf(exercise.exercise_id as string) ?? null,
         exerciseId: exercise.exercise_id as string,
         targetSets: Number(exercise.target_sets ?? 2),
         setTypes: [],
@@ -272,6 +281,8 @@ onMounted(async () => {
 
   loading.value = true
 
+  // The muscle group of a loaded row comes from its exercise.
+  await exercisesStore.fetchExercises()
   await workoutsStore.fetchActiveMesocycle()
   if (workoutsStore.activeMesocycle) {
     await workoutsStore.fetchActiveMesocycleStructure()
@@ -492,6 +503,10 @@ async function persistMesocycle() {
             These exercises repeat every week of the mesocycle, including the deload week.
           </p>
           <p class="text-sm text-mist">
+            Set the muscle group of each row first. Then the exercise list shows only the exercises
+            for that muscle group.
+          </p>
+          <p class="text-sm text-mist">
             Tap a set number to change its type: normal, myrep, or myrep match. Tap
             <span class="text-chalk">Superset</span> to do an exercise and the next one in
             alternation, with no rest between them.
@@ -566,7 +581,27 @@ async function persistMesocycle() {
                         <circle cx="15" cy="18" r="1.6" />
                       </svg>
                     </AppButton>
-                    <ExercisePicker v-model="exercise.exerciseId" class="min-w-0 flex-1" />
+                    <MuscleGroupPicker
+                      :model-value="exercise.muscleGroup"
+                      class="w-36"
+                      @update:model-value="setMuscleGroup(exercise, $event)"
+                    />
+                    <AppButton
+                      variant="ghost"
+                      class="ml-auto"
+                      aria-label="Remove exercise"
+                      @click="removeExercise(workout, exercise.key)"
+                      >✕</AppButton
+                    >
+                  </div>
+
+                  <div class="flex items-center gap-2 pl-9">
+                    <ExercisePicker
+                      :model-value="exercise.exerciseId"
+                      :muscle-group="exercise.muscleGroup"
+                      class="min-w-0 flex-1"
+                      @update:model-value="setExercise(exercise, $event)"
+                    />
                     <input
                       v-model.number="exercise.targetSets"
                       type="number"
@@ -574,9 +609,6 @@ async function persistMesocycle() {
                       aria-label="Target sets"
                       class="field display h-11 w-14 px-1 text-center text-xl tabular-nums"
                     />
-                    <AppButton variant="ghost" @click="removeExercise(workout, exercise.key)"
-                      >✕</AppButton
-                    >
                   </div>
 
                   <div class="flex flex-wrap items-center gap-1.5 pl-9">
