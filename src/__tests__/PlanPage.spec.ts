@@ -17,6 +17,14 @@ const PUBLISHED: MesocycleTemplate = {
   name: 'Winter template',
   description: null,
   source_mesocycle_id: 'meso-2',
+  created_by: 'coach-1',
+}
+const SEEDED: MesocycleTemplate = {
+  id: 'template-seeded',
+  name: 'Upper lower',
+  description: null,
+  source_mesocycle_id: null,
+  created_by: null,
 }
 
 afterEach(() => {
@@ -30,16 +38,24 @@ async function mountPlan({ isAdmin }: { isAdmin: boolean }) {
     routes: [
       { path: '/mesocycles/plan', name: '/mesocycles/plan', component: PlanPage },
       { path: '/mesocycles/build', name: '/mesocycles/build', component: { template: '<div />' } },
+      {
+        path: '/mesocycles/rep-ranges',
+        name: '/mesocycles/rep-ranges',
+        component: { template: '<div />' },
+      },
     ],
   })
   await router.push({ name: '/mesocycles/plan' })
   await router.isReady()
 
-  useAuthStore(pinia).isAdmin = isAdmin
+  const auth = useAuthStore(pinia)
+  auth.isAdmin = isAdmin
+  // @ts-expect-error partial session is enough for auth.user.id in this test
+  auth.session = { user: { id: 'coach-1' } }
 
   const store = useMesocyclesStore(pinia)
   store.mesocycles = MESOCYCLES
-  store.templates = [PUBLISHED]
+  store.templates = [PUBLISHED, SEEDED]
   vi.spyOn(store, 'fetchMesocycles').mockResolvedValue()
   vi.spyOn(store, 'fetchTemplates').mockResolvedValue()
 
@@ -97,5 +113,47 @@ describe('mesocycles/plan.vue publish as template', () => {
       .trigger('click')
 
     expect(push).toHaveBeenCalledWith({ name: '/mesocycles/build', query: { clone: 'meso-1' } })
+  })
+})
+
+describe('mesocycles/plan.vue rep ranges', () => {
+  it('opens the rep ranges of a mesocycle for a user who is not a coach', async () => {
+    const { body, router } = await mountPlan({ isAdmin: false })
+    const pushSpy = vi.spyOn(router, 'push')
+
+    await body.find('[aria-label="Edit the rep ranges of Spring block"]').trigger('click')
+
+    expect(pushSpy).toHaveBeenCalledWith({
+      name: '/mesocycles/rep-ranges',
+      query: { mesocycle: 'meso-1' },
+    })
+  })
+
+  it('lets a coach open the rep ranges of a template that the coach made', async () => {
+    const { body, router } = await mountPlan({ isAdmin: true })
+    const pushSpy = vi.spyOn(router, 'push')
+
+    await body
+      .find('[aria-label="Edit the rep ranges of the template Winter template"]')
+      .trigger('click')
+
+    expect(pushSpy).toHaveBeenCalledWith({
+      name: '/mesocycles/rep-ranges',
+      query: { template: 'template-1' },
+    })
+  })
+
+  it('shows no template control for a template of the app or to a user who is not a coach', async () => {
+    const coach = await mountPlan({ isAdmin: true })
+    expect(
+      coach.body.find('[aria-label="Edit the rep ranges of the template Upper lower"]').exists(),
+    ).toBe(false)
+    coach.wrapper.unmount()
+    document.body.innerHTML = ''
+
+    const user = await mountPlan({ isAdmin: false })
+    expect(user.body.find('[aria-label^="Edit the rep ranges of the template"]').exists()).toBe(
+      false,
+    )
   })
 })

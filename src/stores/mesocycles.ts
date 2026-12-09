@@ -15,6 +15,8 @@ export interface MesocycleTemplate {
   description: string | null
   /** The mesocycle that a coach published this template from. */
   source_mesocycle_id: string | null
+  /** The coach who made the template. Null: a template that came with the app. */
+  created_by: string | null
 }
 
 export const useMesocyclesStore = defineStore('mesocycles', () => {
@@ -41,7 +43,7 @@ export const useMesocyclesStore = defineStore('mesocycles', () => {
   async function fetchTemplates() {
     const { data } = await supabase
       .from('mesocycle_templates')
-      .select('id,name,description,source_mesocycle_id')
+      .select('id,name,description,source_mesocycle_id,created_by')
       .order('name')
 
     templates.value = data ?? []

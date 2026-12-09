@@ -171,6 +171,48 @@ describe('mesocycles/templates/build.vue save flow', () => {
 
     expect(pushSpy).toHaveBeenCalledWith({ name: '/mesocycles/plan' })
   })
+
+  it('saves the rep range of an exercise on each of its rows', async () => {
+    const { wrapper } = await mountTemplatesBuild()
+    const body = new DOMWrapper(document.body)
+
+    await wrapper.find('#template-name').setValue('Coach block')
+    await wrapper.find('#week-count').setValue(2)
+    const chip = () => wrapper.find('button[aria-label^="Rep range"]')
+    expect(chip().text()).toBe('Rep range')
+    expect(chip().attributes('disabled')).toBeDefined()
+
+    await pickExercise(wrapper)
+    await chip().trigger('click')
+    await body.find('#rep-range-min').setValue('8')
+    await body.find('#rep-range-max').setValue('12')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Save')!
+      .trigger('click')
+    expect(chip().text()).toBe('8–12 reps')
+
+    await clickSave(wrapper)
+
+    const exerciseRows = lastInsert['mesocycle_template_workout_exercises']!
+    expect(exerciseRows).toHaveLength(2)
+    for (const row of exerciseRows) {
+      expect(row.min_reps).toBe(8)
+      expect(row.max_reps).toBe(12)
+    }
+  })
+
+  it('saves an empty rep range when the coach sets none', async () => {
+    const { wrapper } = await mountTemplatesBuild()
+
+    await wrapper.find('#template-name').setValue('Coach block')
+    await pickExercise(wrapper)
+    await clickSave(wrapper)
+
+    const exerciseRows = lastInsert['mesocycle_template_workout_exercises']!
+    expect(exerciseRows[0]!.min_reps).toBeNull()
+    expect(exerciseRows[0]!.max_reps).toBeNull()
+  })
 })
 
 describe('mesocycles/templates/build.vue muscle group of a slot', () => {

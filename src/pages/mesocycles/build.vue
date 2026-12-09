@@ -10,6 +10,11 @@ import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
 import MuscleGroupPicker from '@/components/MuscleGroupPicker.vue'
+import RepRangeChip from '@/components/RepRangeChip.vue'
+import RepRangeSheet from '@/components/RepRangeSheet.vue'
+import { useRepGuidelinesStore } from '@/stores/repGuidelines'
+import { useBuilderRepRanges } from '@/composables/useBuilderRepRanges'
+import { formatRepRange } from '@/utils/repGuidelines'
 import { useExercisesStore } from '@/stores/exercises'
 import { useExerciseSlot } from '@/composables/useExerciseSlot'
 import { useDragReorder } from '@/composables/useDragReorder'
@@ -56,6 +61,20 @@ const errorMessage = ref('')
 const showReplaceConfirm = ref(false)
 
 const { draggingKey, startDrag, moveBy } = useDragReorder()
+
+// The rep range of each exercise in this plan. Empty: the global range applies.
+const repGuidelines = useRepGuidelinesStore()
+const {
+  sheetOpen: repRangeSheetOpen,
+  targetName: repRangeTargetName,
+  targetRange: repRangeTargetRange,
+  rangeOf: repRangeOf,
+  openFor: openRepRange,
+  saveTarget: saveRepRange,
+  clearTarget: clearRepRange,
+  loadRows: loadRepRangeRows,
+  rowsFor: repRangeRowsFor,
+} = useBuilderRepRanges()
 
 const hasIncompleteActiveMesocycle = computed(
   () => workoutsStore.activeMesocycle !== null && !workoutsStore.currentWorkout.mesocycleComplete,
@@ -167,7 +186,7 @@ async function loadStructure(options: {
   workoutsParentColumn: string
   exercisesTable: string
   exercisesParentColumn: string
-}): Promise<{ weekCount: number; workouts: BuilderWorkout[] }> {
+}): Promise<{ weekCount: number; workouts: BuilderWorkout[]; exerciseRows: SourceRow[] }> {
   const { data: sourceWeeks } = await supabase
     .from(options.weeksTable)
     .select('id,week_number')
@@ -177,7 +196,7 @@ async function loadStructure(options: {
   const firstWeekId = (sourceWeeks ?? [])[0]?.id as string | undefined
 
   if (!firstWeekId) {
-    return { weekCount: (sourceWeeks ?? []).length, workouts: [] }
+    return { weekCount: (sourceWeeks ?? []).length, workouts: [], exerciseRows: [] }
   }
 
   const { data: sourceWorkouts } = await supabase
@@ -211,7 +230,11 @@ async function loadStructure(options: {
     return { key: crypto.randomUUID(), name: workout.name as string, exercises }
   })
 
-  return { weekCount: (sourceWeeks ?? []).length, workouts: loadedWorkouts }
+  return {
+    weekCount: (sourceWeeks ?? []).length,
+    workouts: loadedWorkouts,
+    exerciseRows: sourceExercises ?? [],
+  }
 }
 
 async function loadFromTemplate(templateId: string) {
@@ -232,6 +255,9 @@ async function loadFromTemplate(templateId: string) {
     exercisesTable: 'mesocycle_template_workout_exercises',
     exercisesParentColumn: 'mesocycle_template_workout_id',
   })
+
+  // A template holds the rep range on its exercise rows.
+  loadRepRangeRows(result.exerciseRows)
 
   weekCount.value = result.weekCount
   workouts.value = result.workouts
@@ -271,6 +297,13 @@ async function loadFromClone(mesocycleId: string) {
     }
   }
 
+  // Rep ranges are also stored for each exercise of a mesocycle.
+  const { data: rangeRows } = await supabase
+    .from('exercise_rep_guidelines')
+    .select('exercise_id, min_reps, max_reps')
+    .eq('mesocycle_id', mesocycleId)
+  loadRepRangeRows(rangeRows ?? [])
+
   weekCount.value = result.weekCount
   workouts.value = result.workouts
 }
@@ -283,6 +316,8 @@ onMounted(async () => {
 
   // The muscle group of a loaded row comes from its exercise.
   await exercisesStore.fetchExercises()
+  // The chip of an exercise with no range shows the global range.
+  repGuidelines.fetchGlobal()
   await workoutsStore.fetchActiveMesocycle()
   if (workoutsStore.activeMesocycle) {
     await workoutsStore.fetchActiveMesocycleStructure()
@@ -454,6 +489,19 @@ async function persistMesocycle() {
       if (markersError) throw markersError
     }
 
+    // One rep range for each exercise in the mesocycle.
+    const rangeRows = repRangeRowsFor(
+      workouts.value.flatMap((workout) => workout.exercises.map((exercise) => exercise.exerciseId)),
+    ).map((row) => ({ mesocycle_id: mesocycleId, ...row }))
+
+    if (rangeRows.length > 0) {
+      const { error: rangesError } = await supabase
+        .from('exercise_rep_guidelines')
+        .insert(rangeRows)
+
+      if (rangesError) throw rangesError
+    }
+
     router.push({ name: '/' })
   } catch (error) {
     if (mesocycleId) {
@@ -510,6 +558,11 @@ async function persistMesocycle() {
             Tap a set number to change its type: normal, myo-rep, or myo-rep match. Tap
             <span class="text-chalk">Superset</span> to do an exercise and the next one in
             alternation, with no rest between them.
+          </p>
+          <p class="text-sm text-mist">
+            Tap the <span class="text-chalk">reps</span> chip of an exercise to give it its own rep
+            range for this mesocycle. Without one, your global range of
+            {{ formatRepRange(repGuidelines.globalRange) }} reps applies.
           </p>
 
           <div
@@ -586,9 +639,15 @@ async function persistMesocycle() {
                       class="w-36"
                       @update:model-value="setMuscleGroup(exercise, $event)"
                     />
+                    <RepRangeChip
+                      :range="repRangeOf(exercise.exerciseId)"
+                      :fallback="repGuidelines.globalRange"
+                      :disabled="!exercise.exerciseId"
+                      class="ml-auto"
+                      @click="openRepRange(exercise.exerciseId)"
+                    />
                     <AppButton
                       variant="ghost"
-                      class="ml-auto"
                       aria-label="Remove exercise"
                       @click="removeExercise(workout, exercise.key)"
                       >✕</AppButton
@@ -672,6 +731,21 @@ async function persistMesocycle() {
         </AppButton>
       </template>
     </main>
+
+    <RepRangeSheet
+      v-model:open="repRangeSheetOpen"
+      :title="repRangeTargetName"
+      eyebrow="Rep range · this mesocycle"
+      :description="`This range has priority over your global range of ${formatRepRange(repGuidelines.globalRange)} reps. It applies to this exercise in all weeks of the mesocycle.`"
+      :initial-range="repRangeTargetRange ?? repGuidelines.globalRange"
+      :reset-label="
+        repRangeTargetRange
+          ? `Use the global range (${formatRepRange(repGuidelines.globalRange)})`
+          : ''
+      "
+      @save="saveRepRange"
+      @reset="clearRepRange"
+    />
 
     <AppConfirmDialog
       :open="showReplaceConfirm"
