@@ -6,7 +6,7 @@ Sensei is a Vue 3 and Supabase app. It runs on mobile devices. It tracks workout
 
 ## Responses to the claude code user
 
-Always respond in ASD-STE100 simplifed english format
+Always respond in ASD-STE100 simplified English format
 
 ## Post work
 

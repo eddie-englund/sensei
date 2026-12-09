@@ -38,9 +38,9 @@ export function resolveRepRange(
     : { range: globalRange, source: 'global' }
 }
 
-/** Myrep sets get many reps by design: they have no upper limit. */
+/** Myo-rep sets get many reps by design: they have no upper limit. */
 export function isExemptFromMax(marker: SetMarker | null | undefined): boolean {
-  return marker === 'myrep' || marker === 'myrep_match'
+  return marker === 'myo_rep' || marker === 'myo_rep_match'
 }
 
 export function formatRepRange(range: RepRange): string {

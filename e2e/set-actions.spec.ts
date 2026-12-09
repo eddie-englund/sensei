@@ -59,7 +59,7 @@ test('"Remove set" is not offered for a non-trailing set', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Remove set' })).toBeHidden()
 })
 
-test('a Myrep marker set in week 1 shows its badge in week 2 without any action there', async ({
+test('a Myo-rep marker set in week 1 shows its badge in week 2 without any action there', async ({
   page,
 }) => {
   await page.goto('/workouts/w1d2')
@@ -69,7 +69,7 @@ test('a Myrep marker set in week 1 shows its badge in week 2 without any action 
   const markerSaved = page.waitForResponse(
     (res) => res.url().includes('exercise_set_markers') && res.request().method() === 'POST',
   )
-  await page.getByRole('button', { name: 'Myrep', exact: true }).click()
+  await page.getByRole('button', { name: 'Myo-rep', exact: true }).click()
   await markerSaved
 
   await page.goto('/workouts/w2d2')
@@ -77,7 +77,7 @@ test('a Myrep marker set in week 1 shows its badge in week 2 without any action 
   await expect(page.getByText('M', { exact: true })).toBeVisible()
 })
 
-test('a Myrep match set prefills reps from the previous week\'s logged value', async ({
+test('a Myo-rep match set prefills reps from the previous week\'s logged value', async ({
   page,
 }) => {
   await page.goto('/workouts/w1d2')
@@ -87,7 +87,7 @@ test('a Myrep match set prefills reps from the previous week\'s logged value', a
   const markerSaved = page.waitForResponse(
     (res) => res.url().includes('exercise_set_markers') && res.request().method() === 'POST',
   )
-  await page.getByRole('button', { name: 'Myrep match' }).click()
+  await page.getByRole('button', { name: 'Myo-rep match' }).click()
   await markerSaved
 
   await page.goto('/workouts/w2d2')

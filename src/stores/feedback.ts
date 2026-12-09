@@ -342,7 +342,7 @@ export const useFeedbackStore = defineStore('feedback', () => {
         .from('exercise_set_markers')
         .select('exercise_id, set_number')
         .eq('mesocycle_id', input.mesocycleId)
-      const myrepSets = new Set(
+      const myoRepSets = new Set(
         (Array.isArray(markerRows) ? (markerRows as Row[]) : []).map(
           (row) => `${row.exercise_id as string}:${row.set_number as number}`,
         ),
@@ -394,7 +394,7 @@ export const useFeedbackStore = defineStore('feedback', () => {
               row.sets.filter(
                 (set) =>
                   set.completedAt !== null &&
-                  !myrepSets.has(`${exercise.exerciseId}:${set.setNumber}`),
+                  !myoRepSets.has(`${exercise.exerciseId}:${set.setNumber}`),
               ),
             ),
           ),

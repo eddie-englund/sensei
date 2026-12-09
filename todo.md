@@ -1,10 +1,10 @@
 - [x] Admin UI to create template mesocycles
 - [x] Templates should also allow for pre-filled exercise choices
-- [x] End mesocycle button (no way to end meso pre-maturely)
+- [x] End mesocycle button (no way to end meso prematurely)
 - [x] Zoom on input focus fix
-- [x] Notes on exercies
-- [x] Skip set, Remove set, Myorep set, Myorep match set
-- [x] Change exercise (allow user to switch only for that week or for that week and the rest of the mesocyle)
+- [x] Notes on exercises
+- [x] Skip set, Remove set, Myo-rep set, Myo-rep match set
+- [x] Change exercise (allow user to switch only for that week or for that week and the rest of the mesocycle)
 - [x] Exercise insights (see weights & reps for that exercise via current workout)
 - [x] Make the app better for ipads and desktop as well or a better admin experience
 - [x] Create custom exercises & general exercises
