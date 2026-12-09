@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Sensei share image</title>
+    <style>
+      @font-face {
+        font-family: 'Big Shoulders Display';
+        font-weight: 800;
+        src: url('../../node_modules/@fontsource/big-shoulders-display/files/big-shoulders-display-latin-800-normal.woff2');
+      }
+      @font-face {
+        font-family: 'Big Shoulders Display';
+        font-weight: 900;
+        src: url('../../node_modules/@fontsource/big-shoulders-display/files/big-shoulders-display-latin-900-normal.woff2');
+      }
+      @font-face {
+        font-family: 'Google Sans Flex';
+        font-weight: 500;
+        src: url('../../node_modules/@fontsource/google-sans-flex/files/google-sans-flex-latin-500-normal.woff2');
+      }
+      @font-face {
+        font-family: 'Google Sans Flex';
+        font-weight: 600;
+        src: url('../../node_modules/@fontsource/google-sans-flex/files/google-sans-flex-latin-600-normal.woff2');
+      }
+      @font-face {
+        font-family: 'Google Sans Code';
+        font-weight: 500;
+        src: url('../../node_modules/@fontsource/google-sans-code/files/google-sans-code-latin-500-normal.woff2');
+      }
+
+      :root {
+        --ink: #090b0a;
+        --surface: #131614;
+        --raised: #1d211e;
+        --line: #2c322d;
+        --chalk: #f3f5ec;
+        --mist: #8f988f;
+        --volt: #c8f31d;
+        --volt-dim: #a5cc10;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: var(--ink);
+        color: var(--chalk);
+        font-family: 'Google Sans Flex', sans-serif;
+      }
+
+      .card {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+
+      /* The same volt glow as the login page. */
+      .glow {
+        position: absolute;
+        border-radius: 50%;
+        background: var(--volt);
+        filter: blur(110px);
+      }
+      .glow.a {
+        top: -300px;
+        left: -120px;
+        width: 620px;
+        height: 480px;
+        opacity: 0.2;
+      }
+      .glow.b {
+        right: 40px;
+        bottom: -260px;
+        width: 520px;
+        height: 420px;
+        opacity: 0.16;
+      }
+
+      /* Large plate stack in the background, cut off by the right edge. */
+      .plates {
+        position: absolute;
+        right: -330px;
+        top: 70px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 34px;
+        opacity: 0.05;
+      }
+      .plates span {
+        height: 62px;
+        border-radius: 31px;
+        background: var(--chalk);
+      }
+
+      .copy {
+        position: absolute;
+        left: 80px;
+        top: 0;
+        height: 630px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      .mark {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        margin-bottom: 30px;
+      }
+      .mark span {
+        height: 13px;
+        border-radius: 7px;
+      }
+
+      h1 {
+        font-family: 'Big Shoulders Display', sans-serif;
+        font-weight: 900;
+        font-size: 236px;
+        line-height: 0.84;
+        letter-spacing: 0.01em;
+        text-transform: uppercase;
+      }
+
+      .eyebrow {
+        font-family: 'Google Sans Code', monospace;
+        font-weight: 500;
+        font-size: 23px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--volt);
+        margin-top: 26px;
+      }
+
+      .lede {
+        margin-top: 22px;
+        font-size: 31px;
+        font-weight: 500;
+        line-height: 1.3;
+        color: var(--mist);
+        max-width: 560px;
+      }
+      .lede b {
+        color: var(--chalk);
+        font-weight: 600;
+      }
+
+      .phone {
+        position: absolute;
+        left: 760px;
+        top: 66px;
+        width: 362px;
+        height: 760px;
+        padding: 10px;
+        border-radius: 54px;
+        border: 1px solid #3a423b;
+        background: #050605;
+        transform: rotate(5deg);
+        box-shadow:
+          0 0 0 1px #000,
+          0 50px 120px -30px rgb(200 243 29 / 0.35),
+          -40px 40px 90px -20px rgb(0 0 0 / 0.9);
+      }
+      .phone img {
+        display: block;
+        width: 100%;
+        border-radius: 44px;
+      }
+
+      /* A logged set, lifted out of the workout page. */
+      .set {
+        position: absolute;
+        left: 640px;
+        top: 436px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px;
+        border-radius: 28px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        transform: rotate(-3deg);
+        box-shadow: 0 30px 70px -20px rgb(0 0 0 / 0.95);
+      }
+      .set div {
+        height: 74px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 20px;
+        border: 1px solid rgb(200 243 29 / 0.3);
+        background: rgb(200 243 29 / 0.1);
+        color: var(--volt);
+      }
+      .set .label {
+        width: 104px;
+        border-color: var(--line);
+        background: var(--raised);
+        color: var(--mist);
+        font-family: 'Google Sans Code', monospace;
+        font-size: 17px;
+        letter-spacing: 0.14em;
+      }
+      .set .weight {
+        width: 124px;
+        font-family: 'Big Shoulders Display', sans-serif;
+        font-weight: 800;
+        font-size: 46px;
+      }
+      .set .reps {
+        width: 128px;
+        font-size: 25px;
+        font-weight: 500;
+      }
+      .set .check {
+        width: 74px;
+        border: 0;
+        background: var(--volt);
+        box-shadow: 0 0 34px -6px rgb(200 243 29 / 0.8);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="glow a"></div>
+      <div class="glow b"></div>
+
+      <div class="plates">
+        <span style="width: 250px"></span>
+        <span style="width: 450px"></span>
+        <span style="width: 650px"></span>
+        <span style="width: 850px"></span>
+      </div>
+
+      <div class="copy">
+        <div class="mark">
+          <span style="width: 34px; background: var(--chalk)"></span>
+          <span style="width: 62px; background: var(--volt)"></span>
+          <span style="width: 90px; background: var(--volt)"></span>
+          <span style="width: 118px; background: var(--volt-dim)"></span>
+        </div>
+        <h1>Sensei</h1>
+        <p class="eyebrow">Mesocycle training log</p>
+        <p class="lede"><b>Plan the block. Log each set.</b><br />Lift more next week.</p>
+      </div>
+
+      <div class="phone"><img src="./insights.png" alt="" /></div>
+
+      <div class="set">
+        <div class="label">SET 3</div>
+        <div class="weight">102.5</div>
+        <div class="reps">8 reps</div>
+        <div class="check">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#090b0a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
