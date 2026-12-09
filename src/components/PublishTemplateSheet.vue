@@ -38,7 +38,7 @@ const LEDGER = [
   {
     copied: true,
     title: 'Goes into the template',
-    detail: 'Weeks, the deload, workouts, exercises, target sets, and supersets.',
+    detail: 'Weeks, the deload, workouts, exercises, target sets, supersets, and rep ranges.',
   },
   {
     copied: false,

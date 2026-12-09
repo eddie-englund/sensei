@@ -87,6 +87,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/mesocycles/rep-ranges': RouteRecordInfo<
+      '/mesocycles/rep-ranges',
+      '/mesocycles/rep-ranges',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/mesocycles/templates/build': RouteRecordInfo<
       '/mesocycles/templates/build',
       '/mesocycles/templates/build',
@@ -180,6 +187,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/mesocycles/plan.vue': {
       routes:
         | '/mesocycles/plan'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mesocycles/rep-ranges.vue': {
+      routes:
+        | '/mesocycles/rep-ranges'
       views:
         | never
       pathParamNames:

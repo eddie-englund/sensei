@@ -44,6 +44,19 @@ function startFromClone(mesocycleId: string) {
   router.push({ name: '/mesocycles/build', query: { clone: mesocycleId } })
 }
 
+function editMesocycleRepRanges(mesocycleId: string) {
+  router.push({ name: '/mesocycles/rep-ranges', query: { mesocycle: mesocycleId } })
+}
+
+function editTemplateRepRanges(templateId: string) {
+  router.push({ name: '/mesocycles/rep-ranges', query: { template: templateId } })
+}
+
+/** A coach can change only the templates that they made. */
+function canEditTemplate(template: MesocycleTemplate) {
+  return auth.isAdmin && template.created_by !== null && template.created_by === auth.user?.id
+}
+
 function openPublishSheet(mesocycle: Mesocycle) {
   publishTarget.value = mesocycle
   publishSheetOpen.value = true
@@ -70,16 +83,34 @@ function openPublishSheet(mesocycle: Mesocycle) {
       <section class="flex flex-col gap-3">
         <h2 class="eyebrow text-mist">Predefined templates</h2>
         <div class="flex flex-col gap-2">
-          <button
+          <div
             v-for="template in mesocycles.templates"
             :key="template.id"
-            type="button"
-            class="card px-4 py-3.5 text-left outline-none transition-colors hover:border-volt/60 focus-visible:ring-2 focus-visible:ring-volt/50"
-            @click="startFromTemplate(template.id)"
+            class="card flex items-stretch transition-colors hover:border-volt/60"
           >
-            <p class="font-semibold text-chalk">{{ template.name }}</p>
-            <p class="text-sm text-mist">{{ template.description }}</p>
-          </button>
+            <button
+              type="button"
+              class="min-w-0 flex-1 rounded-2xl px-4 py-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-volt/50"
+              @click="startFromTemplate(template.id)"
+            >
+              <p class="font-semibold text-chalk">{{ template.name }}</p>
+              <p class="text-sm text-mist">{{ template.description }}</p>
+            </button>
+
+            <!-- Coach only: change the rep ranges of a template that the coach made. -->
+            <button
+              v-if="canEditTemplate(template)"
+              type="button"
+              class="eyebrow flex w-16 shrink-0 flex-col items-center justify-center gap-1.5 rounded-r-2xl border-l border-dashed border-line text-mist outline-none transition-colors hover:bg-surface-raised hover:text-volt focus-visible:ring-2 focus-visible:ring-volt/50"
+              :aria-label="`Edit the rep ranges of the template ${template.name}`"
+              @click="editTemplateRepRanges(template.id)"
+            >
+              <span class="relative h-1 w-5 rounded-full bg-current/25" aria-hidden="true">
+                <span class="absolute inset-y-0 right-1 left-1.5 rounded-full bg-current" />
+              </span>
+              Reps
+            </button>
+          </div>
           <p v-if="mesocycles.templates.length === 0" class="text-sm text-mist">
             No templates available yet.
           </p>
@@ -115,6 +146,19 @@ function openPublishSheet(mesocycle: Mesocycle) {
             >
               <p class="truncate font-semibold text-chalk">{{ mesocycle.name }}</p>
               <p class="text-sm text-mist">Duplicate this mesocycle as a starting point</p>
+            </button>
+
+            <button
+              type="button"
+              class="eyebrow flex w-16 shrink-0 flex-col items-center justify-center gap-1.5 border-l border-dashed border-line text-mist outline-none transition-colors hover:bg-surface-raised hover:text-volt focus-visible:ring-2 focus-visible:ring-volt/50"
+              :class="{ 'rounded-r-2xl': !auth.isAdmin }"
+              :aria-label="`Edit the rep ranges of ${mesocycle.name}`"
+              @click="editMesocycleRepRanges(mesocycle.id)"
+            >
+              <span class="relative h-1 w-5 rounded-full bg-current/25" aria-hidden="true">
+                <span class="absolute inset-y-0 right-1 left-1.5 rounded-full bg-current" />
+              </span>
+              Reps
             </button>
 
             <!-- Coach only: the stub at the end of the row publishes the mesocycle as a template. -->

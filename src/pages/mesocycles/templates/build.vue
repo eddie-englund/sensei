@@ -7,6 +7,10 @@ import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
 import MuscleGroupPicker from '@/components/MuscleGroupPicker.vue'
+import RepRangeChip from '@/components/RepRangeChip.vue'
+import RepRangeSheet from '@/components/RepRangeSheet.vue'
+import { useBuilderRepRanges } from '@/composables/useBuilderRepRanges'
+import { DEFAULT_REP_RANGE } from '@/utils/repGuidelines'
 import { useExerciseSlot } from '@/composables/useExerciseSlot'
 
 interface BuilderExercise {
@@ -32,6 +36,17 @@ const description = ref('')
 const weekCount = ref(4)
 const saving = ref(false)
 const errorMessage = ref('')
+
+// The rep range of each exercise in this template. Empty: the template gives no range.
+const {
+  sheetOpen: repRangeSheetOpen,
+  targetName: repRangeTargetName,
+  targetRange: repRangeTargetRange,
+  rangeOf: repRangeOf,
+  openFor: openRepRange,
+  saveTarget: saveRepRange,
+  clearTarget: clearRepRange,
+} = useBuilderRepRanges()
 
 function newExercise(): BuilderExercise {
   return { key: crypto.randomUUID(), muscleGroup: null, exerciseId: null, targetSets: 2 }
@@ -159,6 +174,8 @@ async function persistTemplate() {
           exercise_id: exercise.exerciseId,
           order_index: exerciseIndex,
           target_sets: exercise.targetSets,
+          min_reps: repRangeOf(exercise.exerciseId)?.min ?? null,
+          max_reps: repRangeOf(exercise.exerciseId)?.max ?? null,
         }))
       })
     }).flat()
@@ -229,6 +246,11 @@ async function persistTemplate() {
           starting a mesocycle from this template can still change them. Set the muscle group of
           each row first. Then the exercise list shows only the exercises for that muscle group.
         </p>
+        <p class="text-sm text-mist">
+          Tap the <span class="text-chalk">rep range</span> chip of an exercise to recommend a rep
+          range. A mesocycle started from this template gets the range. Without one, the global
+          range of the user applies.
+        </p>
 
         <div
           v-for="(workout, workoutIndex) in workouts"
@@ -257,9 +279,14 @@ async function persistTemplate() {
                 class="w-36"
                 @update:model-value="setMuscleGroup(exercise, $event)"
               />
+              <RepRangeChip
+                :range="repRangeOf(exercise.exerciseId)"
+                :disabled="!exercise.exerciseId"
+                class="ml-auto"
+                @click="openRepRange(exercise.exerciseId)"
+              />
               <AppButton
                 variant="ghost"
-                class="ml-auto"
                 aria-label="Remove exercise"
                 @click="removeExercise(workout, exercise.key)"
                 >✕</AppButton
@@ -294,5 +321,16 @@ async function persistTemplate() {
         {{ saving ? 'Saving…' : 'Save template' }}
       </AppButton>
     </main>
+
+    <RepRangeSheet
+      v-model:open="repRangeSheetOpen"
+      :title="repRangeTargetName"
+      eyebrow="Rep range · this template"
+      description="A mesocycle started from this template gets this range for the exercise. The user can change it."
+      :initial-range="repRangeTargetRange ?? DEFAULT_REP_RANGE"
+      :reset-label="repRangeTargetRange ? 'Remove the range' : ''"
+      @save="saveRepRange"
+      @reset="clearRepRange"
+    />
   </div>
 </template>

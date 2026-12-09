@@ -12,6 +12,7 @@ const TEMPLATE: MesocycleTemplate = {
   name: 'Coach block',
   description: 'For clients',
   source_mesocycle_id: 'meso-1',
+  created_by: 'coach-1',
 }
 
 afterEach(() => {

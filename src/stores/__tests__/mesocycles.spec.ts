@@ -43,6 +43,7 @@ const TEMPLATE = {
   name: 'Coach block',
   description: null,
   source_mesocycle_id: 'meso-1',
+  created_by: 'coach-1',
 }
 
 beforeEach(() => {

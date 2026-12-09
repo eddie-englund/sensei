@@ -306,7 +306,7 @@ describe('mesocycles/build.vue exercise reorder', () => {
   }
 
   function rowNames(wrapper: ReturnType<typeof mount>) {
-    return wrapper.findAll('[data-reorder-key]').map((row) => row.findAll('button')[3]!.text())
+    return wrapper.findAll('[data-reorder-key]').map((row) => row.findAll('button')[4]!.text())
   }
 
   it('moves an exercise with the arrow keys and saves the new order', async () => {
@@ -498,7 +498,7 @@ describe('mesocycles/build.vue muscle group of a slot', () => {
 
   async function openExerciseList(wrapper: ReturnType<typeof mount>) {
     const row = wrapper.find('[data-reorder-key]')
-    await row.findAll('button')[3]!.trigger('click')
+    await row.findAll('button')[4]!.trigger('click')
     return body
       .find('[data-exercise-sheet]')
       .findAll('button[class*="text-left"]')
@@ -543,5 +543,130 @@ describe('mesocycles/build.vue muscle group of a slot', () => {
     const { wrapper } = await mountBuild('none', { clone: 'm-old' })
 
     expect(wrapper.find('button[aria-label="Muscle group: Back"]').exists()).toBe(true)
+  })
+})
+
+describe('mesocycles/build.vue rep ranges', () => {
+  function repChips(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAll('button[aria-label^="Rep range"]')
+  }
+
+  async function save(wrapper: ReturnType<typeof mount>) {
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Save mesocycle'))!
+      .trigger('click')
+    await flushPromises()
+  }
+
+  it('shows the global range and stays disabled until the row has an exercise', async () => {
+    const { wrapper } = await mountBuild('none')
+
+    expect(repChips(wrapper)[0]!.text()).toBe('5–20 reps')
+    expect(repChips(wrapper)[0]!.attributes('disabled')).toBeDefined()
+
+    await fillValidForm(wrapper)
+
+    expect(repChips(wrapper)[0]!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('sets a range for an exercise and saves it with the mesocycle', async () => {
+    const { wrapper } = await mountBuild('none')
+    await fillValidForm(wrapper)
+
+    await repChips(wrapper)[0]!.trigger('click')
+    expect(body.text()).toContain('Bench Press')
+    await body.find('#rep-range-min').setValue('8')
+    await body.find('#rep-range-max').setValue('12')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Save')!
+      .trigger('click')
+
+    expect(repChips(wrapper)[0]!.text()).toBe('8–12 reps')
+
+    await save(wrapper)
+
+    expect(lastInsert['exercise_rep_guidelines']).toEqual([
+      { mesocycle_id: 'mesocycles-id', exercise_id: 'e1', min_reps: 8, max_reps: 12 },
+    ])
+  })
+
+  it('saves no range when the user sets none', async () => {
+    const { wrapper } = await mountBuild('none')
+    await fillValidForm(wrapper)
+
+    await save(wrapper)
+
+    expect(lastInsert['mesocycle_workout_exercises']).toBeDefined()
+    expect(lastInsert['exercise_rep_guidelines']).toBeUndefined()
+  })
+
+  it('loads the ranges of a template and lets the user remove one', async () => {
+    setReadResponse('mesocycle_templates', [{ id: 'template-1', name: 'My template' }])
+    setReadResponse('mesocycle_template_weeks', [{ id: 'week-1', week_number: 1 }])
+    setReadResponse('mesocycle_template_workouts', [
+      { id: 'workout-1', mesocycle_template_week_id: 'week-1', day_number: 1, name: 'Day 1' },
+    ])
+    setReadResponse('mesocycle_template_workout_exercises', [
+      {
+        id: 'row-1',
+        mesocycle_template_workout_id: 'workout-1',
+        exercise_id: 'e1',
+        order_index: 0,
+        target_sets: 3,
+        min_reps: 6,
+        max_reps: 10,
+      },
+      {
+        id: 'row-2',
+        mesocycle_template_workout_id: 'workout-1',
+        exercise_id: 'e2',
+        order_index: 1,
+        target_sets: 3,
+        min_reps: 12,
+        max_reps: 15,
+      },
+    ])
+
+    const { wrapper } = await mountBuild('none', { template: 'template-1' })
+
+    expect(repChips(wrapper).map((chip) => chip.text())).toEqual(['6–10 reps', '12–15 reps'])
+
+    await repChips(wrapper)[1]!.trigger('click')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Use the global range (5–20)')!
+      .trigger('click')
+
+    expect(repChips(wrapper)[1]!.text()).toBe('5–20 reps')
+
+    await save(wrapper)
+
+    expect(lastInsert['exercise_rep_guidelines']).toEqual([
+      { mesocycle_id: 'mesocycles-id', exercise_id: 'e1', min_reps: 6, max_reps: 10 },
+    ])
+  })
+
+  it('loads the ranges of a cloned mesocycle', async () => {
+    setReadResponse('mesocycles', [{ id: 'source-1', name: 'Old block' }])
+    setReadResponse('mesocycle_weeks', [{ id: 'week-1', week_number: 1 }])
+    setReadResponse('mesocycle_workouts', [
+      { id: 'workout-1', mesocycle_week_id: 'week-1', day_number: 1, name: 'Day 1' },
+    ])
+    setReadResponse('mesocycle_workout_exercises', [
+      {
+        id: 'row-1',
+        mesocycle_workout_id: 'workout-1',
+        exercise_id: 'e1',
+        order_index: 0,
+        target_sets: 2,
+      },
+    ])
+    setReadResponse('exercise_rep_guidelines', [{ exercise_id: 'e1', min_reps: 4, max_reps: 6 }])
+
+    const { wrapper } = await mountBuild('none', { clone: 'source-1' })
+
+    expect(repChips(wrapper)[0]!.text()).toBe('4–6 reps')
   })
 })
