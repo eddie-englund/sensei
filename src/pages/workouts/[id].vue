@@ -24,6 +24,15 @@ import { useWorkoutFeedback } from '@/composables/useWorkoutFeedback'
 import { REASON_TEXT } from '@/utils/progression/labels'
 import { parseDecimalInput } from '@/utils/number'
 import { buildExerciseBlocks, supersetLetter } from '@/utils/supersets'
+import RepRangeSheet from '@/components/RepRangeSheet.vue'
+import { useRepGuidelinesStore } from '@/stores/repGuidelines'
+import {
+  checkReps,
+  formatRepRange,
+  resolveRepRange,
+  type RepAlert,
+  type RepRange,
+} from '@/utils/repGuidelines'
 
 const route = useRoute('/workouts/[id]')
 const router = useRouter()
@@ -42,6 +51,12 @@ const swapSheetOpen = ref(false)
 const actionsSheetExercise = ref<ExerciseDetail | null>(null)
 const draft = reactive<Record<string, { weight: string; reps: string; rir: string }>>({})
 const feedbackStore = useFeedbackStore()
+const repGuidelines = useRepGuidelinesStore()
+const repRangeSheetOpen = ref(false)
+const repRangeExercise = ref<ExerciseDetail | null>(null)
+// The reps field the user types in. Its alert waits until the field loses focus,
+// so "12" does not show a "below the range" alert after the "1".
+const focusedRepsKey = ref<string | null>(null)
 
 // Set when the user reports a lot of joint pain: the swap sheet opens with a
 // recommendation once the feedback sheet closes.
@@ -154,7 +169,7 @@ async function load() {
 
   detail.value = await workouts.fetchWorkoutDetail(route.params.id as string)
   if (detail.value) seedDraft(detail.value)
-  await feedback.load()
+  await Promise.all([feedback.load(), loadRepGuidelines()])
 
   if (detail.value?.complete) {
     await refreshCompletionState(detail.value.id)
@@ -185,6 +200,70 @@ watch(firstSetWeightDraftDebounced, (snapshot) => {
     }
   }
 })
+
+async function loadRepGuidelines() {
+  if (!detail.value) return
+  const exerciseIds = [...new Set(detail.value.exercises.map((exercise) => exercise.exerciseId))]
+  await Promise.all([
+    repGuidelines.fetchGlobal(),
+    repGuidelines.fetchExerciseRanges(detail.value.mesocycleId, exerciseIds),
+  ])
+}
+
+/** The range of the exercise in this mesocycle, or the global range. */
+function repRangeFor(exercise: ExerciseDetail) {
+  return resolveRepRange(
+    repGuidelines.exerciseRanges[exercise.exerciseId],
+    repGuidelines.globalRange,
+  )
+}
+
+/** The alert for a set with reps out of the range. Null: no alert. */
+function repAlertFor(exercise: ExerciseDetail, set: SetViewModel): RepAlert | null {
+  if (set.skippedAt !== null) return null
+
+  let reps: number | null = set.reps
+  if (set.completedAt === null) {
+    const key = draftKey(exercise.id, set.setNumber)
+    if (focusedRepsKey.value === key) return null
+    const text = String(draft[key]?.reps ?? '').trim()
+    reps = text === '' ? null : Number(text)
+  }
+  return checkReps(reps, repRangeFor(exercise).range, set.marker)
+}
+
+function onRepsFocus(event: FocusEvent, exercise: ExerciseDetail, set: SetViewModel) {
+  if (set.completedAt === null) focusedRepsKey.value = draftKey(exercise.id, set.setNumber)
+  onLockedFocus(event, exercise, set)
+}
+
+function onRepsBlur(exercise: ExerciseDetail, set: SetViewModel) {
+  if (focusedRepsKey.value === draftKey(exercise.id, set.setNumber)) focusedRepsKey.value = null
+}
+
+function openRepRange(exercise: ExerciseDetail) {
+  repRangeExercise.value = exercise
+  repRangeSheetOpen.value = true
+}
+
+async function onSaveRepRange(range: RepRange) {
+  const exercise = repRangeExercise.value
+  if (!exercise || !detail.value) return
+  await repGuidelines.saveExerciseRange({
+    mesocycleId: detail.value.mesocycleId,
+    exerciseId: exercise.exerciseId,
+    range,
+  })
+}
+
+async function onResetRepRange() {
+  const exercise = repRangeExercise.value
+  if (!exercise || !detail.value) return
+  await repGuidelines.clearExerciseRange({
+    mesocycleId: detail.value.mesocycleId,
+    exerciseId: exercise.exerciseId,
+  })
+}
 
 function goToNextWorkout() {
   if (nextWorkoutId.value) {
@@ -653,7 +732,9 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
       v-model:open="exerciseActionsOpen"
       :exercise-name="actionsSheetExercise.name"
       :feedback-available="feedback.enabled.value && actionsSheetExercise.muscleGroup !== null"
+      :rep-range-label="formatRepRange(repRangeFor(actionsSheetExercise).range)"
       @view-history="onViewHistory"
+      @rep-range="openRepRange(actionsSheetExercise)"
       @swap="onChooseSwap"
       @feedback="onChooseFeedback"
     />
@@ -665,6 +746,21 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
       :has-logged-sets="actionsSheetExercise.sets.some((set) => set.completedAt !== null)"
       :recommendation="swapRecommendation"
       @swap="onSwap"
+    />
+    <RepRangeSheet
+      v-if="repRangeExercise"
+      v-model:open="repRangeSheetOpen"
+      :title="repRangeExercise.name"
+      eyebrow="Rep range · this mesocycle"
+      :description="`This range has priority over your global range of ${formatRepRange(repGuidelines.globalRange)} reps. It applies to this exercise in all weeks of the mesocycle.`"
+      :initial-range="repRangeFor(repRangeExercise).range"
+      :reset-label="
+        repRangeFor(repRangeExercise).source === 'exercise'
+          ? `Use the global range (${formatRepRange(repGuidelines.globalRange)})`
+          : ''
+      "
+      @save="onSaveRepRange"
+      @reset="onResetRepRange"
     />
     <FeedbackSheet
       v-model:open="feedback.sheet.open"
@@ -819,6 +915,21 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                   </AppBadge>
                 </button>
                 <button
+                  type="button"
+                  class="eyebrow rounded-full border px-2.5 py-1 font-semibold outline-none transition-colors hover:border-volt/60 hover:text-volt focus-visible:ring-2 focus-visible:ring-volt/50"
+                  :class="
+                    repRangeFor(exercise).source === 'exercise'
+                      ? 'border-chalk/40 text-chalk'
+                      : 'border-line text-mist'
+                  "
+                  :aria-label="`Rep range ${formatRepRange(repRangeFor(exercise).range)}${
+                    repRangeFor(exercise).source === 'exercise' ? ', set for this exercise' : ''
+                  }`"
+                  @click="openRepRange(exercise)"
+                >
+                  {{ formatRepRange(repRangeFor(exercise).range) }} reps
+                </button>
+                <button
                   v-if="feedback.needsRating(exercise)"
                   type="button"
                   class="eyebrow animate-pop rounded-full border border-volt/60 px-2.5 py-1 font-semibold text-volt outline-none transition-colors hover:bg-volt hover:text-ink focus-visible:ring-2 focus-visible:ring-volt/50"
@@ -960,7 +1071,8 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                       :readonly="set.completedAt !== null"
                       class="field h-12 w-full px-2 text-center font-display text-2xl font-extrabold tabular-nums [appearance:textfield] placeholder:font-sans placeholder:text-sm placeholder:font-normal [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       :class="set.completedAt !== null ? 'border-volt/30 bg-volt/10 text-volt' : ''"
-                      @focus="onLockedFocus($event, exercise, set)"
+                      @focus="onRepsFocus($event, exercise, set)"
+                      @blur="onRepsBlur(exercise, set)"
                     />
                     <span
                       v-if="set.marker !== null"
@@ -1000,6 +1112,36 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                   </button>
                 </template>
               </div>
+              <p
+                v-if="repAlertFor(exercise, set)"
+                role="status"
+                class="-mt-1 flex animate-rise items-center gap-2 rounded-lg border border-ember/40 bg-ember/10 px-2.5 py-1.5 text-xs leading-snug font-medium text-ember"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                >
+                  <path
+                    :d="
+                      repAlertFor(exercise, set)!.kind === 'below'
+                        ? 'M12 5v14M6 13l6 6 6-6'
+                        : 'M12 19V5M6 11l6-6 6 6'
+                    "
+                  />
+                </svg>
+                <span>
+                  <span class="sr-only">
+                    {{ block.isSuperset ? `${exercise.name}, set` : 'Set' }} {{ set.setNumber }}:
+                  </span>
+                  {{ repAlertFor(exercise, set)!.message }}
+                </span>
+              </p>
               <p
                 v-if="detail.targetRir !== null && isNextOpenSet(exercise, set)"
                 class="-mt-1 flex items-center justify-between gap-3 text-xs leading-snug text-mist"

@@ -108,6 +108,75 @@ export const weekNotes: Record<string, string> = {}
 export const pinnedNotes: Record<string, string> = {}
 export const setMarkers: Record<string, string> = {}
 
+interface RepRangeRow {
+  min_reps: number
+  max_reps: number
+}
+
+/** The saved global rep range. Null: the user has no settings row. */
+export const repGuidelineState: {
+  global: RepRangeRow | null
+  exercises: Record<string, RepRangeRow>
+} = { global: null, exercises: {} }
+
+/** The rep guideline tables, with no saved ranges at the start. */
+export async function mockRepGuidelinesApi(page: Page) {
+  repGuidelineState.global = null
+  repGuidelineState.exercises = {}
+
+  await page.route('**/rest/v1/user_settings*', (route) => {
+    const req = route.request()
+    if (req.method() === 'POST') {
+      const body = req.postDataJSON() as RepRangeRow
+      repGuidelineState.global = { min_reps: body.min_reps, max_reps: body.max_reps }
+      route.fulfill({ status: 201, json: [body] })
+      return
+    }
+
+    // supabase-js asks for one object with this header (.single / .maybeSingle).
+    const wantsObject = (req.headers()['accept'] ?? '').includes('pgrst.object')
+    const row = repGuidelineState.global
+    if (!wantsObject) {
+      route.fulfill({ json: row ? [row] : [] })
+    } else if (row) {
+      route.fulfill({ json: row })
+    } else {
+      // Like PostgREST: no row for a request that wants one object.
+      route.fulfill({
+        status: 406,
+        json: { code: 'PGRST116', message: 'no rows', details: '0 rows', hint: null },
+      })
+    }
+  })
+
+  await page.route('**/rest/v1/exercise_rep_guidelines*', (route) => {
+    const req = route.request()
+    const url = new URL(req.url())
+
+    if (req.method() === 'POST') {
+      const body = req.postDataJSON() as RepRangeRow & { exercise_id: string }
+      repGuidelineState.exercises[body.exercise_id] = {
+        min_reps: body.min_reps,
+        max_reps: body.max_reps,
+      }
+      route.fulfill({ status: 201, json: [body] })
+      return
+    }
+
+    if (req.method() === 'DELETE') {
+      const exerciseId = stripFilterPrefix(url.searchParams.get('exercise_id'))
+      if (exerciseId) delete repGuidelineState.exercises[exerciseId]
+      route.fulfill({ status: 204 })
+      return
+    }
+
+    const rows = parseInFilter(url.searchParams.get('exercise_id'))
+      .filter((id) => repGuidelineState.exercises[id] !== undefined)
+      .map((id) => ({ exercise_id: id, ...repGuidelineState.exercises[id] }))
+    route.fulfill({ json: rows })
+  })
+}
+
 function parseInFilter(value: string | null): string[] {
   if (!value?.startsWith('in.(')) return []
   return value.slice(4, -1).split(',').filter(Boolean)
@@ -118,6 +187,8 @@ export async function mockWorkoutsApi(page: Page) {
   for (const key of Object.keys(weekNotes)) delete weekNotes[key]
   for (const key of Object.keys(pinnedNotes)) delete pinnedNotes[key]
   for (const key of Object.keys(setMarkers)) delete setMarkers[key]
+
+  await mockRepGuidelinesApi(page)
 
   await page.route('**/rest/v1/profiles*', (route) => {
     route.fulfill({ json: { is_admin: false } })
@@ -402,6 +473,8 @@ export async function mockExerciseSwapApi(page: Page) {
   for (const workout of Object.values(SWAP_WORKOUTS)) {
     swapRowExerciseId[swapRowId(workout.id)] = BENCH_EXERCISE_ID
   }
+
+  await mockRepGuidelinesApi(page)
 
   await page.route('**/rest/v1/profiles*', (route) => {
     route.fulfill({ json: { is_admin: false } })

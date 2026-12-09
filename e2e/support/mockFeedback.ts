@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test'
+import { mockRepGuidelinesApi } from './mockSupabase'
 
 // Stateful fixture for the feedback-loop spec: one biceps exercise (Curl, one
 // set) on day 1 of a five-week mesocycle (week 5 is the deload). Weeks 1 and
@@ -260,6 +261,8 @@ export async function mockFeedbackApi(page: Page) {
     }
     route.fulfill({ status: request.method() === 'DELETE' ? 204 : 200, json: [] })
   })
+
+  await mockRepGuidelinesApi(page)
 
   for (const table of ['exercise_pinned_notes', 'exercise_set_markers', 'exercise_week_notes']) {
     await page.route(`**/rest/v1/${table}*`, (route) => route.fulfill({ json: [] }))
