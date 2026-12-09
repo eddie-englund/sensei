@@ -19,7 +19,7 @@
     "og:render": "node scripts/og/render.mjs",
     "supabase:start": "supabase start --exclude edge-runtime",
     "supabase:stop": "supabase stop",
-    "supabase:reset": "supabase db reset --local",
+    "supabase:reset": "supabase db reset",
     "supabase:env": "node scripts/write-local-env.mjs"
   },
   "dependencies": {
