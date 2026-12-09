@@ -56,7 +56,12 @@ export function useWorkoutFeedback(
 
   const pendingEvaluation = new Set<MuscleGroup>()
 
-  const enabled = computed(() => detail.value !== null && !detail.value.isDeload)
+  const enabled = computed(() => detail.value !== null)
+  /**
+   * A deload week collects recovery and joint pain data only. It asks no
+   * volume questions and makes no automatic changes to sets.
+   */
+  const collectOnly = computed(() => detail.value?.isDeload ?? false)
 
   async function load() {
     const current = detail.value
@@ -159,7 +164,7 @@ export function useWorkoutFeedback(
       steps.push(jointPainStep(exercise))
     }
 
-    if (isMuscleGroupDone(muscleGroup)) {
+    if (!collectOnly.value && isMuscleGroupDone(muscleGroup)) {
       steps.push(...endOfGroupSteps(muscleGroup, false))
       pendingEvaluation.add(muscleGroup)
     }
@@ -183,7 +188,7 @@ export function useWorkoutFeedback(
       steps.push({ kind: 'recovery', muscleGroup, current: feedbackFor(muscleGroup).recovery })
     }
     steps.push(jointPainStep(exercise))
-    if (isMuscleGroupDone(muscleGroup)) {
+    if (!collectOnly.value && isMuscleGroupDone(muscleGroup)) {
       steps.push(...endOfGroupSteps(muscleGroup, true))
       pendingEvaluation.add(muscleGroup)
     }
@@ -222,7 +227,7 @@ export function useWorkoutFeedback(
       const othersDone = exercisesOf(step.muscleGroup).every(
         (item) => item.id === exercise.id || isExerciseResolved(item),
       )
-      if (othersDone && (value === 'a_lot' || isExerciseResolved(exercise))) {
+      if (!collectOnly.value && othersDone && (value === 'a_lot' || isExerciseResolved(exercise))) {
         const asked = new Set(sheet.steps.map((item) => item.kind))
         sheet.steps.push(
           ...endOfGroupSteps(step.muscleGroup, false).filter((item) => !asked.has(item.kind)),

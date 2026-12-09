@@ -5,6 +5,12 @@ import { useAuthStore } from '@/stores/auth'
 import { suggestSet } from '@/utils/progression/suggest'
 import { targetRir } from '@/utils/progression/rir'
 import { PROGRESSION_CONFIG } from '@/utils/progression/config'
+import {
+  DELOAD_CONFIG,
+  deloadSet,
+  deloadSetCounts,
+  pickDeloadReference,
+} from '@/utils/progression/deload'
 import type { JointPainRating, MuscleGroup } from '@/utils/progression/types'
 
 type Row = Record<string, unknown>
@@ -27,6 +33,7 @@ interface ExerciseRow {
   order_index: number
   target_sets: number
   workout_sets: SetRow[]
+  exercises?: { muscle_group: string | null } | null
 }
 
 interface WorkoutRow {
@@ -109,7 +116,7 @@ export interface WorkoutDetail {
   name: string
   weekNumber: number
   isDeload: boolean
-  /** Target reps in reserve for this week, null in a deload week or when unknown. */
+  /** Target reps in reserve for this week, null when unknown. A minimum in a deload week. */
   targetRir: number | null
   complete: boolean
   exercises: ExerciseDetail[]
@@ -150,6 +157,28 @@ function sortStructure(weeks: WeekRow[]) {
     week.mesocycle_workouts.sort((a, b) => a.day_number - b.day_number)
     for (const workout of week.mesocycle_workouts) {
       workout.mesocycle_workout_exercises.sort((a, b) => a.order_index - b.order_index)
+    }
+  }
+}
+
+/**
+ * A deload week keeps its normal set counts in the database. The app shows and
+ * completes it with the decreased counts, so the week can stop being a deload
+ * (the mesocycle gets longer) with no data to restore.
+ */
+function applyDeloadSetCounts(weeks: WeekRow[]) {
+  for (const week of weeks) {
+    if (!week.is_deload) continue
+    for (const workout of week.mesocycle_workouts) {
+      const counts = deloadSetCounts(
+        workout.mesocycle_workout_exercises.map((exercise) => ({
+          muscleGroup: exercise.exercises?.muscle_group ?? null,
+          targetSets: exercise.target_sets,
+        })),
+      )
+      workout.mesocycle_workout_exercises.forEach((exercise, index) => {
+        exercise.target_sets = counts[index]!
+      })
     }
   }
 }
@@ -343,6 +372,13 @@ async function resolveReferenceWeekId(
   return null
 }
 
+function deloadReferenceFor(sets: Map<number, SetRow> | undefined, setNumber: number) {
+  const reference = pickDeloadReference(sets, setNumber)
+  return reference
+    ? { weight: reference.weight, reps: reference.reps, rir: reference.rir ?? null }
+    : undefined
+}
+
 export const useWorkoutsStore = defineStore('workouts', () => {
   const activeMesocycle = ref<ActiveMesocycle | null>(null)
   const structure = ref<WeekRow[]>([])
@@ -390,6 +426,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
             id,
             order_index,
             target_sets,
+            exercises ( muscle_group ),
             workout_sets ( id, set_number, completed_at, skipped_at )
           )
         )
@@ -399,6 +436,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
 
     const weeks = (data ?? []) as unknown as WeekRow[]
     sortStructure(weeks)
+    applyDeloadSetCounts(weeks)
     structure.value = weeks
 
     loading.value = false
@@ -456,7 +494,9 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     const trainingWeekCount = Array.isArray(weekRows)
       ? weekRows.filter((row) => !row.is_deload).length
       : 0
-    const currentTargetRir = targetRir(weekNumber, trainingWeekCount, isDeload)
+    const currentTargetRir = isDeload
+      ? DELOAD_CONFIG.minRir
+      : targetRir(weekNumber, trainingWeekCount, isDeload)
     // Week 1 of a cloned mesocycle refers to the last training week of the source,
     // which ran at the end of its RIR ramp.
     const referenceTargetRir =
@@ -497,6 +537,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     const refWeekId = await resolveReferenceWeekId(mesocycleId, weekNumber, clonedFromId)
 
     const referenceByOrderIndex = new Map<number, Map<number, SetRow>>()
+    const referenceExerciseIdByOrderIndex = new Map<number, string>()
 
     if (refWeekId) {
       const { data: refWorkout } = await supabase
@@ -509,7 +550,9 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       if (refWorkout) {
         const { data: refExerciseRows } = await supabase
           .from('mesocycle_workout_exercises')
-          .select('order_index, workout_sets ( set_number, weight, reps, rir, completed_at )')
+          .select(
+            'order_index, exercise_id, workout_sets ( set_number, weight, reps, rir, completed_at )',
+          )
           .eq('mesocycle_workout_id', refWorkout.id)
 
         for (const refExercise of (refExerciseRows ?? []) as unknown as (Row & {
@@ -522,19 +565,36 @@ export const useWorkoutsStore = defineStore('workouts', () => {
             }
           }
           referenceByOrderIndex.set(refExercise.order_index as number, setsByNumber)
+          referenceExerciseIdByOrderIndex.set(
+            refExercise.order_index as number,
+            refExercise.exercise_id as string,
+          )
         }
       }
     }
 
-    const exerciseDetails: ExerciseDetail[] = exercises.map((exercise) => {
+    // The deload week has fewer sets than the database row: see applyDeloadSetCounts.
+    const deloadCounts = isDeload
+      ? deloadSetCounts(
+          exercises.map((exercise) => ({
+            muscleGroup: (exercise.exercises.muscle_group as string | undefined) ?? null,
+            targetSets: exercise.target_sets as number,
+          })),
+        )
+      : null
+
+    const exerciseDetails: ExerciseDetail[] = exercises.map((exercise, exerciseIndex) => {
       const exerciseId = exercise.exercise_id as string
       const orderIndex = exercise.order_index as number
-      const targetSets = exercise.target_sets as number
+      const targetSets = deloadCounts?.[exerciseIndex] ?? (exercise.target_sets as number)
       const loggedByNumber = new Map<number, SetRow>()
       for (const set of exercise.workout_sets) {
         loggedByNumber.set(set.set_number, set)
       }
       const referenceSets = referenceByOrderIndex.get(orderIndex)
+      // A deload weight comes from the results of the same exercise only.
+      const deloadReferenceSets =
+        referenceExerciseIdByOrderIndex.get(orderIndex) === exerciseId ? referenceSets : undefined
 
       const setNumbers = new Set<number>()
       for (let n = 1; n <= targetSets; n++) setNumbers.add(n)
@@ -546,26 +606,34 @@ export const useWorkoutsStore = defineStore('workouts', () => {
           const logged = loggedByNumber.get(setNumber)
           const reference = referenceSets?.get(setNumber)
           const marker = markerByExerciseAndSet.get(`${exerciseId}:${setNumber}`) ?? null
-          const suggestion = logged
-            ? null
-            : suggestSet(
-                reference
-                  ? { weight: reference.weight, reps: reference.reps, rir: reference.rir ?? null }
-                  : undefined,
-                referenceTargetRir,
-              )
+          // The deload week has no automatic increases: it decreases the
+          // results of the week before.
+          const deload =
+            isDeload && !logged
+              ? deloadSet(deloadReferenceFor(deloadReferenceSets, setNumber), referenceTargetRir)
+              : null
+          const suggestion =
+            logged || isDeload
+              ? null
+              : suggestSet(
+                  reference
+                    ? { weight: reference.weight, reps: reference.reps, rir: reference.rir ?? null }
+                    : undefined,
+                  referenceTargetRir,
+                )
           return {
             setNumber,
             weight: logged?.weight ?? null,
             reps: logged?.reps ?? null,
             completedAt: logged?.completed_at ?? null,
             skippedAt: logged?.skipped_at ?? null,
-            weightPrefill: suggestion?.weightPrefill ?? null,
-            repsPlaceholder: suggestion?.repsPlaceholder ?? null,
+            weightPrefill: deload?.weight ?? suggestion?.weightPrefill ?? null,
+            repsPlaceholder: deload?.reps ?? suggestion?.repsPlaceholder ?? null,
             weightIncreased: suggestion?.weightIncreased ?? false,
             rir: logged?.rir ?? null,
-            repsPrefill:
-              marker === 'myo_rep_match' && !logged && reference?.reps != null
+            repsPrefill: isDeload
+              ? (deload?.reps ?? null)
+              : marker === 'myo_rep_match' && !logged && reference?.reps != null
                 ? reference.reps
                 : null,
             marker,
@@ -605,11 +673,11 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       weekNumber,
       isDeload,
       targetRir: currentTargetRir,
-      complete: exercises.every((exercise) =>
+      complete: exercises.every((exercise, exerciseIndex) =>
         isExerciseComplete({
           id: exercise.id as string,
           order_index: exercise.order_index as number,
-          target_sets: exercise.target_sets as number,
+          target_sets: deloadCounts?.[exerciseIndex] ?? (exercise.target_sets as number),
           workout_sets: exercise.workout_sets,
         }),
       ),

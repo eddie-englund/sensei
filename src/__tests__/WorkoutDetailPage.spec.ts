@@ -843,12 +843,69 @@ describe('workout detail page — feedback loop', () => {
     expect(body.text()).toContain('Joint pain during Curl?')
   })
 
-  it('asks nothing in a deload week', async () => {
-    const { wrapper } = await mountPage(bicepsDetail({ isDeload: true, targetRir: null }), {
+  it('asks only recovery and joint pain in a deload week, and changes no sets', async () => {
+    const { wrapper, feedback } = await mountPage(bicepsDetail({ isDeload: true, targetRir: 8 }), {
       previousMuscleGroups: ['biceps'],
     })
+    const evaluate = vi.spyOn(feedback, 'evaluateMuscleGroup')
     await logFirstSet(wrapper)
-    expect(body.text()).not.toContain('Joint pain during')
+
+    expect(body.text()).toContain('How did your biceps recover since the last session?')
+    await choose('Recovered early')
+    await flushPromises()
+    expect(body.text()).toContain('Joint pain during Curl?')
+    await choose('None')
+    await flushPromises()
+
+    expect(body.text()).not.toContain('How was the biceps pump?')
+    expect(body.text()).not.toContain('How hard was the biceps workload?')
+    expect(evaluate).not.toHaveBeenCalled()
+  })
+
+  it('shows the deload targets and logs a set at the minimum RIR', async () => {
+    const detail = bicepsDetail({ isDeload: true, targetRir: 8 })
+    Object.assign(detail.exercises[0]!.sets[0]!, {
+      weightPrefill: 15,
+      repsPrefill: 10,
+      repsPlaceholder: 10,
+    })
+    const { wrapper, logSetSpy } = await mountPage(detail)
+
+    expect(wrapper.text()).toContain('Week 2 · Deload · Target RIR 8+')
+    expect(wrapper.find('section[aria-label="Deload week"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Stop with 8 or more reps in reserve.')
+
+    const logButton = wrapper
+      .findAll('button')
+      .find((b) => b.attributes('aria-label') === 'Log set')!
+    await logButton.trigger('click')
+    await flushPromises()
+    expect(logSetSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ weight: 15, reps: 10, rir: 8 }),
+    )
+  })
+
+  it('shows an exercise with 0 sets in a deload week and adds an extra set locally', async () => {
+    const detail = bicepsDetail({ isDeload: true, targetRir: 8 })
+    detail.exercises[0]!.targetSets = 0
+    detail.exercises[0]!.sets = []
+    const { wrapper, addSetSpy } = await mountPage(detail)
+
+    expect(wrapper.text()).toContain('0 sets this week.')
+    expect(wrapper.findAll('input[placeholder="Weight"]')).toHaveLength(0)
+
+    const addButton = wrapper.findAll('button').find((b) => b.text() === '+ Add set')!
+    await addButton.trigger('click')
+    await flushPromises()
+
+    expect(addSetSpy).not.toHaveBeenCalled()
+    expect(wrapper.findAll('input[placeholder="Weight"]')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('0 sets this week.')
+  })
+
+  it('does not show a deload banner in a training week', async () => {
+    const { wrapper } = await mountPage(bicepsDetail())
+    expect(wrapper.find('section[aria-label="Deload week"]').exists()).toBe(false)
   })
 
   it('evaluates with unknown answers when the sheet is closed early', async () => {

@@ -109,3 +109,38 @@ test('a set is logged at the target RIR, or at the RIR the user selects in the s
   )
   expect(logged?.rir).toBe(4)
 })
+
+test('the deload week sets the weight and reps from the week before and asks only recovery and joint pain', async ({
+  page,
+}) => {
+  // The last training week: 22 x 10 at RIR 1.
+  feedbackState.sets.push({
+    mesocycle_workout_exercise_id: `${workoutId(4)}-curl`,
+    set_number: 1,
+    weight: 22,
+    reps: 10,
+    rir: 1,
+    completed_at: '2026-01-04T00:00:00Z',
+    skipped_at: null,
+  })
+
+  await page.goto(`/workouts/${workoutId(5)}`)
+  await expect(page.getByText('Week 5 · Deload · Target RIR 8+')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Deload week' })).toBeVisible()
+  // 70% of 22 is 15.4: rounded down to 15. The reps do not go above last week.
+  await expect(page.getByPlaceholder('Weight')).toHaveValue('15')
+  await expect(page.getByPlaceholder('10 reps')).toHaveValue('10')
+  await expect(page.getByText('Stop with 8 or more reps in reserve.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Log set' }).click()
+
+  await expect(page.getByText('How did your biceps recover since the last session?')).toBeVisible()
+  await option(page, 'Recovered early').click()
+  await expect(page.getByText('Joint pain during Curl?')).toBeVisible()
+  await option(page, 'None').click()
+
+  await expect(page.getByText('How was the biceps pump?')).toBeHidden()
+  await expect(page.getByText('Workout complete')).toBeVisible()
+  expect(feedbackState.sets.at(-1)).toMatchObject({ weight: 15, reps: 10, rir: 8 })
+  expect(feedbackState.adjustments).toHaveLength(0)
+})
