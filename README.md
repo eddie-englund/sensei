@@ -35,6 +35,13 @@ The hosted project needs three settings in the Supabase dashboard:
 - **Authentication → Emails → Magic Link** and **Confirm signup**: use the content of `supabase/templates/sign_in.html`, so that the email shows `{{ .Token }}`.
 - **Authentication → Sign In / Providers → Email → Email OTP Length**: the login page accepts 6 to 10 digits.
 
+## Link previews
+
+`index.html` has the description, Open Graph, and X card tags. The image is `public/og-image.png` (1200 × 630).
+
+- Set `VITE_SITE_URL` to the public address of the app (for example `https://sensei.example.com`) in the build environment. Most preview services ignore a relative image URL. Without the variable, the URLs are relative.
+- To change the image, edit `scripts/og/og-image.html` and run `pnpm og:render`. The command also makes `public/apple-touch-icon.png` from `public/favicon.svg`.
+
 ## Commands
 
 | Command | What it does |
