@@ -111,8 +111,8 @@ async function mountBuild(scenario: Scenario, query?: Record<string, string>) {
 
   const exercises = useExercisesStore(pinia)
   exercises.exercises = [
-    { id: 'e1', name: 'Bench Press', muscle_group: 'Chest', equipment: 'Barbell' },
-    { id: 'e2', name: 'Lat Pulldown', muscle_group: 'Back', equipment: 'Cable' },
+    { id: 'e1', name: 'Bench Press', muscle_group: 'chest', equipment: 'Barbell' },
+    { id: 'e2', name: 'Lat Pulldown', muscle_group: 'back', equipment: 'Cable' },
   ]
   exercises.loaded = true
 
@@ -306,7 +306,7 @@ describe('mesocycles/build.vue exercise reorder', () => {
   }
 
   function rowNames(wrapper: ReturnType<typeof mount>) {
-    return wrapper.findAll('[data-reorder-key]').map((row) => row.findAll('button')[1]!.text())
+    return wrapper.findAll('[data-reorder-key]').map((row) => row.findAll('button')[3]!.text())
   }
 
   it('moves an exercise with the arrow keys and saves the new order', async () => {
@@ -486,5 +486,62 @@ describe('mesocycles/build.vue set types and supersets', () => {
     expect(supersetToggles(wrapper)[0]!.attributes('aria-pressed')).toBe('true')
     const matchChips = wrapper.findAll('button[aria-label^="Set 2 type: Myrep match"]')
     expect(matchChips).toHaveLength(1)
+  })
+})
+
+describe('mesocycles/build.vue muscle group of a slot', () => {
+  async function setMuscleGroup(wrapper: ReturnType<typeof mount>, label: string) {
+    await wrapper.find('button[aria-label*="uscle group"]').trigger('click')
+    const options = body.findAll('button[aria-pressed]').filter((b) => b.text() === label)
+    await options[options.length - 1]!.trigger('click')
+  }
+
+  async function openExerciseList(wrapper: ReturnType<typeof mount>) {
+    const row = wrapper.find('[data-reorder-key]')
+    await row.findAll('button')[3]!.trigger('click')
+    return body
+      .find('[data-exercise-sheet]')
+      .findAll('button[class*="text-left"]')
+      .map((b) => b.text())
+  }
+
+  it('shows only the exercises of the muscle group that the slot has', async () => {
+    const { wrapper } = await mountBuild('none')
+
+    await setMuscleGroup(wrapper, 'Back')
+
+    expect(wrapper.find('button[aria-label="Muscle group: Back"]').exists()).toBe(true)
+    expect(await openExerciseList(wrapper)).toEqual(['Lat Pulldown'])
+  })
+
+  it('gives the slot the muscle group of an exercise picked without one', async () => {
+    const { wrapper } = await mountBuild('none')
+
+    await fillValidForm(wrapper)
+
+    expect(wrapper.find('button[aria-label="Muscle group: Chest"]').exists()).toBe(true)
+  })
+
+  it('removes the exercise when the muscle group changes to a different one', async () => {
+    const { wrapper } = await mountBuild('none')
+    await fillValidForm(wrapper)
+
+    await setMuscleGroup(wrapper, 'Back')
+
+    expect(wrapper.findAll('button').some((b) => b.text() === 'Select exercise')).toBe(true)
+    expect(wrapper.text()).not.toContain('Bench Press')
+  })
+
+  it('reads the muscle group of each slot from the exercise of a cloned mesocycle', async () => {
+    setReadResponse('mesocycles', [{ name: 'Old block' }])
+    setReadResponse('mesocycle_weeks', [{ id: 'w1', week_number: 1 }])
+    setReadResponse('mesocycle_workouts', [{ id: 'wo1', name: 'Pull', day_number: 1 }])
+    setReadResponse('mesocycle_workout_exercises', [
+      { mesocycle_workout_id: 'wo1', exercise_id: 'e2', target_sets: 3, order_index: 0 },
+    ])
+
+    const { wrapper } = await mountBuild('none', { clone: 'm-old' })
+
+    expect(wrapper.find('button[aria-label="Muscle group: Back"]').exists()).toBe(true)
   })
 })

@@ -10,7 +10,15 @@ import AppButton from '@/components/AppButton.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 
 /** Give an exercise to edit it. Without one, the sheet adds a new exercise. */
-const props = withDefaults(defineProps<{ exercise?: Exercise | null }>(), { exercise: null })
+const props = withDefaults(
+  defineProps<{
+    exercise?: Exercise | null
+    /** The name and the muscle group that a new exercise starts with. */
+    defaultName?: string
+    defaultMuscleGroup?: string | null
+  }>(),
+  { exercise: null, defaultName: '', defaultMuscleGroup: null },
+)
 
 const emit = defineEmits<{ created: [Exercise]; updated: [Exercise]; deleted: [string] }>()
 
@@ -47,8 +55,8 @@ const confirmDeleteOpen = ref(false)
 watch(open, (isOpen) => {
   if (isOpen) {
     const exercise = props.exercise
-    draftName.value = exercise?.name ?? ''
-    draftMuscleGroup.value = exercise?.muscle_group ?? MUSCLE_GROUPS[0]
+    draftName.value = exercise?.name ?? props.defaultName
+    draftMuscleGroup.value = exercise?.muscle_group ?? props.defaultMuscleGroup ?? MUSCLE_GROUPS[0]
     draftEquipment.value = exercise?.equipment ?? EQUIPMENT_TYPES[0]
     draftSecondary.value = [...(exercise?.secondary_muscle_groups ?? [])]
     draftAppWide.value = false

@@ -6,9 +6,13 @@ import { useAuthStore } from '@/stores/auth'
 import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
+import MuscleGroupPicker from '@/components/MuscleGroupPicker.vue'
+import { useExerciseSlot } from '@/composables/useExerciseSlot'
 
 interface BuilderExercise {
   key: string
+  /** The muscle group that this row trains. The exercise list shows only this group. */
+  muscleGroup: string | null
   exerciseId: string | null
   targetSets: number
 }
@@ -21,6 +25,7 @@ interface BuilderWorkout {
 
 const router = useRouter()
 const auth = useAuthStore()
+const { setMuscleGroup, setExercise } = useExerciseSlot()
 
 const name = ref('')
 const description = ref('')
@@ -29,7 +34,7 @@ const saving = ref(false)
 const errorMessage = ref('')
 
 function newExercise(): BuilderExercise {
-  return { key: crypto.randomUUID(), exerciseId: null, targetSets: 2 }
+  return { key: crypto.randomUUID(), muscleGroup: null, exerciseId: null, targetSets: 2 }
 }
 
 function newWorkout(): BuilderWorkout {
@@ -221,7 +226,8 @@ async function persistTemplate() {
       <div class="flex flex-col gap-4">
         <p class="text-sm text-mist">
           These exercises repeat every week of the template, including the deload week. Anyone
-          starting a mesocycle from this template can still change them.
+          starting a mesocycle from this template can still change them. Set the muscle group of
+          each row first. Then the exercise list shows only the exercises for that muscle group.
         </p>
 
         <div
@@ -242,17 +248,38 @@ async function persistTemplate() {
           <div
             v-for="exercise in workout.exercises"
             :key="exercise.key"
-            class="flex items-center gap-2"
+            class="flex flex-col gap-2"
+            data-exercise-row
           >
-            <ExercisePicker v-model="exercise.exerciseId" class="min-w-0 flex-1" />
-            <input
-              v-model.number="exercise.targetSets"
-              type="number"
-              min="1"
-              aria-label="Target sets"
-              class="field display h-11 w-14 px-1 text-center text-xl tabular-nums"
-            />
-            <AppButton variant="ghost" @click="removeExercise(workout, exercise.key)">✕</AppButton>
+            <div class="flex items-center gap-2">
+              <MuscleGroupPicker
+                :model-value="exercise.muscleGroup"
+                class="w-36"
+                @update:model-value="setMuscleGroup(exercise, $event)"
+              />
+              <AppButton
+                variant="ghost"
+                class="ml-auto"
+                aria-label="Remove exercise"
+                @click="removeExercise(workout, exercise.key)"
+                >✕</AppButton
+              >
+            </div>
+            <div class="flex items-center gap-2">
+              <ExercisePicker
+                :model-value="exercise.exerciseId"
+                :muscle-group="exercise.muscleGroup"
+                class="min-w-0 flex-1"
+                @update:model-value="setExercise(exercise, $event)"
+              />
+              <input
+                v-model.number="exercise.targetSets"
+                type="number"
+                min="1"
+                aria-label="Target sets"
+                class="field display h-11 w-14 px-1 text-center text-xl tabular-nums"
+              />
+            </div>
           </div>
 
           <AppButton variant="secondary" @click="addExercise(workout)">Add exercise</AppButton>

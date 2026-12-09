@@ -10,6 +10,9 @@ async function swapCurrentExercise(page: import('@playwright/test').Page, scopeL
   await page.getByRole('button', { name: 'Exercise options' }).click()
   await page.getByRole('button', { name: 'Swap exercise' }).click()
   await page.getByRole('button', { name: 'Select exercise' }).click()
+  // The list starts with the muscle group of the current exercise.
+  await expect(page.getByRole('button', { name: 'Squat', exact: true })).toBeHidden()
+  await page.getByRole('button', { name: 'All muscles' }).click()
   await page.getByRole('button', { name: 'Squat', exact: true }).click()
   await page.getByLabel(scopeLabel).check()
   await page.getByRole('button', { name: 'Swap exercise' }).click()

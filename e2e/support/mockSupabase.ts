@@ -410,8 +410,8 @@ export async function mockExerciseSwapApi(page: Page) {
   await page.route('**/rest/v1/exercises*', (route) => {
     route.fulfill({
       json: [
-        { id: BENCH_EXERCISE_ID, name: 'Bench Press', muscle_group: 'Chest', equipment: 'Barbell' },
-        { id: SQUAT_EXERCISE_ID, name: 'Squat', muscle_group: 'Legs', equipment: 'Barbell' },
+        { id: BENCH_EXERCISE_ID, name: 'Bench Press', muscle_group: 'chest', equipment: 'Barbell' },
+        { id: SQUAT_EXERCISE_ID, name: 'Squat', muscle_group: 'quads', equipment: 'Barbell' },
       ],
     })
   })

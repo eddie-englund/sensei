@@ -91,7 +91,7 @@ async function mountTemplatesBuild() {
 
   const exercises = useExercisesStore(pinia)
   exercises.exercises = [
-    { id: 'e1', name: 'Bench Press', muscle_group: 'Chest', equipment: 'Barbell' },
+    { id: 'e1', name: 'Bench Press', muscle_group: 'chest', equipment: 'Barbell' },
   ]
   exercises.loaded = true
 
@@ -170,5 +170,33 @@ describe('mesocycles/templates/build.vue save flow', () => {
     expect(exerciseRows[0]!.target_sets).toBe(4)
 
     expect(pushSpy).toHaveBeenCalledWith({ name: '/mesocycles/plan' })
+  })
+})
+
+describe('mesocycles/templates/build.vue muscle group of a slot', () => {
+  it('gives the slot the muscle group of the picked exercise', async () => {
+    const { wrapper } = await mountTemplatesBuild()
+
+    await pickExercise(wrapper)
+
+    expect(wrapper.find('button[aria-label="Muscle group: Chest"]').exists()).toBe(true)
+  })
+
+  it('shows only the exercises of the muscle group that the slot has', async () => {
+    const { wrapper } = await mountTemplatesBuild()
+    const body = new DOMWrapper(document.body)
+
+    await wrapper.find('button[aria-label="Set muscle group"]').trigger('click')
+    await body
+      .findAll('button[aria-pressed]')
+      .find((b) => b.text() === 'Back')!
+      .trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Select exercise')!
+      .trigger('click')
+
+    expect(body.find('[data-exercise-sheet]').findAll('button[class*="text-left"]')).toHaveLength(0)
+    expect(body.text()).toContain('No exercises found.')
   })
 })

@@ -25,8 +25,8 @@ function mountSheet(props: {
   const pinia = createPinia()
   const exercises = useExercisesStore(pinia)
   exercises.exercises = [
-    { id: 'e-bench', name: 'Bench Press', muscle_group: 'Chest', equipment: 'Barbell' },
-    { id: 'e-squat', name: 'Squat', muscle_group: 'Legs', equipment: 'Barbell' },
+    { id: 'e-bench', name: 'Bench Press', muscle_group: 'chest', equipment: 'Barbell' },
+    { id: 'e-squat', name: 'Squat', muscle_group: 'quads', equipment: 'Barbell' },
   ]
   exercises.loaded = true
 
@@ -46,6 +46,11 @@ function mountSheet(props: {
 async function pickExercise(name: string) {
   const trigger = body.findAll('button').find((b) => b.text() === 'Select exercise')!
   await trigger.trigger('click')
+  // The list starts with the muscle group of the current exercise.
+  await body
+    .findAll('button')
+    .find((b) => b.text() === 'All muscles')!
+    .trigger('click')
   const option = body.findAll('button').find((b) => b.text() === name)!
   await option.trigger('click')
 }
@@ -135,5 +140,21 @@ describe('ExerciseSwapSheet', () => {
   it('does not offer "later weeks only" without a recommendation', () => {
     mountSheet({ open: true })
     expect(body.find('input[value="later"]').exists()).toBe(false)
+  })
+
+  it('shows the exercises of the same muscle group first', async () => {
+    mountSheet({ open: true })
+    const trigger = body.findAll('button').find((b) => b.text() === 'Select exercise')!
+    await trigger.trigger('click')
+
+    const sheet = body.find('[data-exercise-sheet]')
+    const names = () => sheet.findAll('button[class*="text-left"]').map((b) => b.text())
+    expect(names()).toEqual(['Bench Press'])
+
+    await sheet
+      .findAll('button')
+      .find((b) => b.text() === 'All muscles')!
+      .trigger('click')
+    expect(names()).toEqual(['Bench Press', 'Squat'])
   })
 })

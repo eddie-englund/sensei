@@ -8,9 +8,9 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/rest/v1/exercises*', (route) =>
     route.fulfill({
       json: [
-        { id: 'e-bench', name: 'Bench Press', muscle_group: 'Chest', equipment: 'Barbell' },
-        { id: 'e-lat', name: 'Lat Pulldown', muscle_group: 'Back', equipment: 'Cable' },
-        { id: 'e-squat', name: 'Belt Squat', muscle_group: 'Legs', equipment: 'Machine' },
+        { id: 'e-bench', name: 'Bench Press', muscle_group: 'chest', equipment: 'Barbell' },
+        { id: 'e-lat', name: 'Lat Pulldown', muscle_group: 'back', equipment: 'Cable' },
+        { id: 'e-squat', name: 'Belt Squat', muscle_group: 'quads', equipment: 'Machine' },
       ],
     }),
   )
