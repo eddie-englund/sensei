@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { mount, flushPromises, DOMWrapper } from '@vue/test-utils'
+import { mount, flushPromises, DOMWrapper, enableAutoUnmount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import WorkoutDetailPage from '../pages/workouts/[id].vue'
@@ -15,6 +15,11 @@ const body = new DOMWrapper(document.body)
 afterEach(() => {
   document.body.innerHTML = ''
 })
+
+// Unmount each page before the body is cleared. Vitest runs "after" hooks in
+// reverse order, thus this hook runs first. A page that stays mounted can
+// update later and try to patch teleported nodes that are no longer there.
+enableAutoUnmount(afterEach)
 
 function detailFor(complete: boolean): WorkoutDetail {
   return {
