@@ -10,6 +10,10 @@
 -- reads only the mesocycles of the caller. Do not remove that filter.
 -- A caller with no session has no auth.uid(), and gets no rows.
 --
+-- The filter on e.created_by is the SELECT policy of exercises. Without it, a
+-- user who puts the custom exercise of another user in their own mesocycle
+-- could read the name of that exercise.
+--
 -- CREATE OR REPLACE keeps the privileges from migration 030: only the
 -- authenticated role can run the function.
 CREATE OR REPLACE FUNCTION public.insights_weekly_exercise_stats(p_mesocycle_id UUID DEFAULT NULL)
@@ -56,6 +60,7 @@ AS $$
     JOIN public.workout_sets s ON s.mesocycle_workout_exercise_id = we.id
     -- Access control. This function does not use row level security.
     WHERE m.created_by = (SELECT auth.uid())
+      AND (e.created_by IS NULL OR e.created_by = (SELECT auth.uid()))
       AND (p_mesocycle_id IS NULL OR m.id = p_mesocycle_id)
       AND s.completed_at IS NOT NULL
       AND s.skipped_at IS NULL
