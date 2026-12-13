@@ -1,1 +1,10 @@
 saveExact: true
+
+# Security overrides for transitive dev dependencies of @vue/test-utils.
+# js-beautify 2.0.3 (latest) pins glob ^13 and editorconfig ^3, which have no
+# patched release. Remove each override when js-beautify moves to a safe range.
+overrides:
+  # GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g
+  js-beautify>glob: ^14.0.6
+  # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4
+  editorconfig>minimatch: ^11.0.8
