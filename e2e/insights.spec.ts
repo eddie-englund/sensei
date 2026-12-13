@@ -65,7 +65,46 @@ test('the period control moves between the mesocycle page and the all-time page'
   await expect(page.getByText('Test Meso')).toBeVisible()
   await expect(page.getByTestId('tile-sets')).toContainText('7')
   await expect(page.getByRole('group', { name: 'Time range' })).toHaveCount(0)
-  expect(insightRequests).toEqual([null, MESOCYCLE_ID])
+  // The page shows the rows it has, then asks for new rows in the background.
+  await expect.poll(() => insightRequests).toEqual([null, MESOCYCLE_ID])
+})
+
+test('a skeleton holds the layout while the numbers load', async ({ page }) => {
+  const release = await mockInsightsApi(page, { hold: true })
+  await page.goto('/insights')
+
+  const skeleton = page.getByTestId('insights-skeleton')
+  await expect(skeleton).toBeVisible()
+  await expect(skeleton).toContainText('Loading your insights')
+  await expect(page.getByTestId('tile-sets')).toHaveCount(0)
+
+  // The loaded page must not move: the first card of the skeleton and of the
+  // loaded page are in the same position. A font that loads late changes the
+  // line breaks, so the fonts must be ready before each measurement.
+  await page.evaluate(() => document.fonts.ready)
+  const placeholder = await skeleton.getByText('Week to week').boundingBox()
+
+  release()
+  await expect(page.getByTestId('tile-sets')).toContainText('12')
+  await expect(skeleton).toHaveCount(0)
+  await page.evaluate(() => document.fonts.ready)
+  const heading = await page.getByRole('heading', { name: 'Week to week' }).boundingBox()
+  expect(heading).toEqual(placeholder)
+})
+
+test('the mesocycle page shows no skeleton after the all-time page', async ({ page }) => {
+  const release = await mockInsightsApi(page, { hold: true })
+  await page.goto('/insights')
+  release()
+  await expect(page.getByTestId('tile-sets')).toContainText('12')
+
+  // The second request stays open. The numbers come from the all-time rows.
+  const releaseSecond = await mockInsightsApi(page, { hold: true })
+  await page.getByRole('button', { name: 'This mesocycle' }).click()
+
+  await expect(page.getByTestId('tile-sets')).toContainText('7')
+  await expect(page.getByTestId('insights-skeleton')).toHaveCount(0)
+  releaseSecond()
 })
 
 test('the workout list opens the insights of the mesocycle', async ({ page }) => {

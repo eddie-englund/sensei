@@ -685,13 +685,25 @@ export const ALL_INSIGHT_ROWS: InsightFixtureRow[] = [
 /** The mesocycle IDs that the app asked insights for. `null`: all mesocycles. */
 export const insightRequests: (string | null)[] = []
 
-export async function mockInsightsApi(page: Page, options: { empty?: boolean } = {}) {
+/**
+ * `hold: true`: each request stays open until the test calls the function that
+ * this returns. Use it to see the page while the request runs.
+ */
+export async function mockInsightsApi(
+  page: Page,
+  options: { empty?: boolean; hold?: boolean } = {},
+) {
   insightRequests.length = 0
+  let release = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
 
-  await page.route('**/rest/v1/rpc/insights_weekly_exercise_stats*', (route) => {
+  await page.route('**/rest/v1/rpc/insights_weekly_exercise_stats*', async (route) => {
     const body = (route.request().postDataJSON() ?? {}) as { p_mesocycle_id?: string }
     const mesocycleId = body.p_mesocycle_id ?? null
     insightRequests.push(mesocycleId)
+    if (options.hold) await released
 
     if (options.empty) {
       route.fulfill({ json: [] })
@@ -699,6 +711,8 @@ export async function mockInsightsApi(page: Page, options: { empty?: boolean } =
     }
     route.fulfill({ json: mesocycleId ? MESOCYCLE_INSIGHT_ROWS : ALL_INSIGHT_ROWS })
   })
+
+  return release
 }
 
 export const PUBLISH_MESOCYCLE_ID = 'meso-publish'

@@ -6,6 +6,7 @@ import { useWorkoutsStore } from '@/stores/workouts'
 import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppSegmentedControl from '@/components/AppSegmentedControl.vue'
+import InsightsSkeleton from '@/components/InsightsSkeleton.vue'
 import InsightsStrengthChart from '@/components/InsightsStrengthChart.vue'
 import InsightsWeeklyChart from '@/components/InsightsWeeklyChart.vue'
 import {
@@ -29,9 +30,24 @@ const router = useRouter()
 const insights = useInsightsStore()
 const workouts = useWorkoutsStore()
 
-const loading = ref(true)
+/**
+ * The rows of an earlier visit, if the store has them. Then the page shows
+ * them immediately and gets new rows in the background. For the mesocycle page
+ * this is possible only when the active mesocycle is already known.
+ */
+const cachedAtStart =
+  props.scope === 'all'
+    ? insights.cachedRows(null)
+    : workouts.activeMesocycle
+      ? insights.cachedRows(workouts.activeMesocycle.id)
+      : null
+
+/** True while there is nothing to show. The page shows the skeleton. */
+const loading = ref(cachedAtStart === null)
+/** The skeleton was on the screen. The content then replaces it with no entry animation. */
+const hadSkeleton = loading.value
 const errorMessage = ref('')
-const rows = ref<InsightRow[]>([])
+const rows = ref<InsightRow[]>(cachedAtStart ?? [])
 const metric = ref<WeeklyMetric>('sets')
 /** Number of calendar weeks to show on the all-time page. 0: no limit. */
 const range = ref(0)
@@ -122,9 +138,21 @@ onMounted(async () => {
     mesocycleId = workouts.activeMesocycle.id
   }
 
+  if (loading.value) {
+    const cached = insights.cachedRows(mesocycleId)
+    if (cached) {
+      rows.value = cached
+      loading.value = false
+    }
+  }
+
   const result = await insights.fetchInsightRows(mesocycleId)
-  rows.value = result.rows
-  errorMessage.value = result.error ? 'Could not load your insights. Try again.' : ''
+  if (!result.error) {
+    rows.value = result.rows
+  } else if (loading.value) {
+    // With rows from an earlier visit on the screen, a failed refresh changes nothing.
+    errorMessage.value = 'Could not load your insights. Try again.'
+  }
   loading.value = false
 })
 </script>
@@ -137,8 +165,12 @@ onMounted(async () => {
       <AppSegmentedControl v-model="scopeModel" label="Period" :options="scopeOptions" />
     </div>
 
-    <main class="flex flex-1 flex-col gap-4 px-5 pt-5 pb-8">
-      <p v-if="loading" class="text-sm text-mist">Loading…</p>
+    <!-- After the skeleton, the content must not rise in: it is already in position. -->
+    <main
+      class="flex flex-1 flex-col gap-4 px-5 pt-5 pb-8"
+      :class="hadSkeleton ? '[&_.animate-rise]:animate-none' : ''"
+    >
+      <InsightsSkeleton v-if="loading" :scope="scope" />
 
       <p v-else-if="errorMessage" role="alert" class="text-sm text-ember">{{ errorMessage }}</p>
 

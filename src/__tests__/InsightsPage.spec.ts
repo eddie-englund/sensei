@@ -65,6 +65,10 @@ async function mountPage(options: {
   rows?: InsightRow[]
   error?: Error | null
   activeMesocycle?: boolean
+  /** Rows that the store has from an earlier visit. */
+  cached?: InsightRow[] | null
+  /** The request stays open until the test calls `finish`. */
+  hold?: boolean
 }) {
   const pinia: Pinia = createPinia()
   const workouts = useWorkoutsStore(pinia)
@@ -74,9 +78,16 @@ async function mountPage(options: {
   vi.spyOn(workouts, 'fetchActiveMesocycle').mockResolvedValue()
 
   const insights = useInsightsStore(pinia)
-  const fetchSpy = vi
-    .spyOn(insights, 'fetchInsightRows')
-    .mockResolvedValue({ rows: options.rows ?? [], error: options.error ?? null })
+  const result = { rows: options.rows ?? [], error: options.error ?? null }
+  let finish = () => {}
+  const fetchSpy = vi.spyOn(insights, 'fetchInsightRows').mockImplementation(() =>
+    options.hold
+      ? new Promise((resolve) => {
+          finish = () => resolve(result)
+        })
+      : Promise.resolve(result),
+  )
+  vi.spyOn(insights, 'cachedRows').mockReturnValue(options.cached ?? null)
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -97,7 +108,15 @@ async function mountPage(options: {
   })
   active = wrapper
   await flushPromises()
-  return { wrapper, router, fetchSpy }
+  return {
+    wrapper,
+    router,
+    fetchSpy,
+    finish: async () => {
+      finish()
+      await flushPromises()
+    },
+  }
 }
 
 function button(wrapper: VueWrapper, label: string) {
@@ -202,5 +221,57 @@ describe('InsightsPage', () => {
   it('shows an error when the request fails', async () => {
     const { wrapper } = await mountPage({ scope: 'all', error: new Error('boom') })
     expect(wrapper.find('[role="alert"]').text()).toContain('Could not load your insights')
+  })
+
+  describe('while the request runs', () => {
+    const skeleton = '[data-testid="insights-skeleton"]'
+
+    it('shows a skeleton, then the numbers', async () => {
+      const { wrapper, finish } = await mountPage({ scope: 'all', rows: twoWeeks, hold: true })
+
+      expect(wrapper.find(skeleton).attributes('role')).toBe('status')
+      expect(wrapper.find(skeleton).text()).toContain('Loading your insights')
+      expect(wrapper.find('[data-testid="tile-sets"]').exists()).toBe(false)
+
+      await finish()
+      expect(wrapper.find(skeleton).exists()).toBe(false)
+      expect(wrapper.find('[data-testid="tile-sets"]').text()).toContain('9')
+    })
+
+    it('has a time range placeholder on the all-time page only', async () => {
+      const all = await mountPage({ scope: 'all', hold: true })
+      const allBlocks = all.wrapper.findAll(`${skeleton} .bone`).length
+      all.wrapper.unmount()
+
+      const mesocycle = await mountPage({ scope: 'mesocycle', hold: true })
+      expect(mesocycle.wrapper.findAll(`${skeleton} .bone`)).toHaveLength(allBlocks - 4)
+    })
+
+    it('shows the rows of an earlier visit and no skeleton', async () => {
+      const { wrapper, fetchSpy, finish } = await mountPage({
+        scope: 'mesocycle',
+        cached: [row()],
+        rows: twoWeeks,
+        hold: true,
+      })
+
+      expect(wrapper.find(skeleton).exists()).toBe(false)
+      expect(wrapper.find('[data-testid="tile-sets"]').text()).toContain('3')
+      expect(fetchSpy).toHaveBeenCalledWith('meso-1')
+
+      await finish()
+      expect(wrapper.find('[data-testid="tile-sets"]').text()).toContain('9')
+    })
+
+    it('keeps the rows of an earlier visit when the new request fails', async () => {
+      const { wrapper } = await mountPage({
+        scope: 'all',
+        cached: [row()],
+        error: new Error('boom'),
+      })
+
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="tile-sets"]').text()).toContain('3')
+    })
   })
 })
