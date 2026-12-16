@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/utils/supabase'
 import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
+import RepRangesSkeleton from '@/components/RepRangesSkeleton.vue'
 import RepRangeChip from '@/components/RepRangeChip.vue'
 import RepRangeSheet from '@/components/RepRangeSheet.vue'
 import { useExercisesStore } from '@/stores/exercises'
@@ -266,11 +267,35 @@ const resetLabel = computed(() => {
   <div class="flex flex-1 flex-col">
     <AppPageHeader
       title="Rep ranges"
-      :eyebrow="planName || (kind === 'template' ? 'Template' : 'Mesocycle')"
+      :eyebrow="planName || (loading ? '' : kind === 'template' ? 'Template' : 'Mesocycle')"
+      :loading="loading"
     />
 
     <main class="flex flex-1 flex-col gap-6 px-5 py-4">
-      <p v-if="loading" class="text-sm text-mist">Loading…</p>
+      <div v-if="loading || days.length > 0" class="card flex items-center gap-4 p-4">
+        <div v-if="loading" class="bone h-11 w-16 shrink-0 rounded-md" aria-hidden="true" />
+        <p v-else class="display text-5xl tabular-nums text-volt" data-range-count>
+          {{ rangeCount }}<span class="text-2xl text-mist">/{{ exerciseCount }}</span>
+        </p>
+        <p class="text-sm leading-relaxed text-mist">
+          <template v-if="kind === 'template'">
+            exercises have a rep range. A mesocycle started from this template gets these ranges.
+            For the other exercises, the global range of the user applies.
+          </template>
+          <template v-else>
+            exercises have their own rep range. For the other exercises, your global range of
+            <span
+              v-if="loading"
+              class="bone inline-block h-3 w-9 rounded-sm align-middle"
+              aria-hidden="true"
+            />
+            <span v-else class="text-chalk">{{ formatRepRange(repGuidelines.globalRange) }}</span>
+            reps applies.
+          </template>
+        </p>
+      </div>
+
+      <RepRangesSkeleton v-if="loading" />
 
       <template v-else-if="days.length === 0">
         <p class="text-sm text-mist">This plan has no exercises.</p>
@@ -280,23 +305,6 @@ const resetLabel = computed(() => {
       </template>
 
       <template v-else>
-        <div class="card flex items-center gap-4 p-4">
-          <p class="display text-5xl tabular-nums text-volt" data-range-count>
-            {{ rangeCount }}<span class="text-2xl text-mist">/{{ exerciseCount }}</span>
-          </p>
-          <p class="text-sm leading-relaxed text-mist">
-            <template v-if="kind === 'template'">
-              exercises have a rep range. A mesocycle started from this template gets these ranges.
-              For the other exercises, the global range of the user applies.
-            </template>
-            <template v-else>
-              exercises have their own rep range. For the other exercises, your global range of
-              <span class="text-chalk">{{ formatRepRange(repGuidelines.globalRange) }}</span> reps
-              applies.
-            </template>
-          </p>
-        </div>
-
         <p v-if="errorMessage" class="text-sm text-ember" role="alert">{{ errorMessage }}</p>
 
         <section

@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppPageHeader from '@/components/AppPageHeader.vue'
+import AppSkeleton from '@/components/AppSkeleton.vue'
+import PlanListSkeleton from '@/components/PlanListSkeleton.vue'
 import PublishTemplateSheet from '@/components/PublishTemplateSheet.vue'
 import TemplatePeopleSheet from '@/components/TemplatePeopleSheet.vue'
 import { useMesocyclesStore, type Mesocycle, type MesocycleTemplate } from '@/stores/mesocycles'
@@ -28,9 +30,14 @@ const publishTargetTemplate = computed(() =>
   publishTarget.value ? (templateBySource.value.get(publishTarget.value.id) ?? null) : null,
 )
 
+// True while there is nothing to show. A later visit shows the rows of the store
+// and gets the new rows in the background.
+const loadingMesocycles = ref(mesocycles.mesocycles.length === 0)
+const loadingTemplates = ref(mesocycles.templates.length === 0)
+
 onMounted(() => {
-  mesocycles.fetchMesocycles()
-  mesocycles.fetchTemplates()
+  void mesocycles.fetchMesocycles().finally(() => (loadingMesocycles.value = false))
+  void mesocycles.fetchTemplates().finally(() => (loadingTemplates.value = false))
 })
 
 function startFromScratch() {
@@ -88,9 +95,23 @@ function openPublishSheet(mesocycle: Mesocycle) {
     <AppPageHeader title="Plan mesocycle" eyebrow="Start a new block" />
 
     <main class="flex flex-1 flex-col gap-8 px-5 py-4">
-      <section v-if="activeMesocycle" class="flex flex-col gap-3">
+      <section v-if="loadingMesocycles || activeMesocycle" class="flex flex-col gap-3">
         <h2 class="eyebrow text-mist">In progress</h2>
+        <AppSkeleton
+          v-if="loadingMesocycles"
+          label="Loading the mesocycle in progress"
+          class="card flex animate-fade-in items-center justify-between gap-3 px-4 py-4"
+        >
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <div class="flex h-6 items-center">
+              <div class="bone h-4 w-40 rounded-sm" />
+            </div>
+            <p class="text-sm text-mist">Add, swap, or remove exercises</p>
+          </div>
+          <div class="bone h-3 w-7 shrink-0 rounded-sm" />
+        </AppSkeleton>
         <button
+          v-else-if="activeMesocycle"
           type="button"
           class="card flex items-center justify-between gap-3 px-4 py-4 text-left outline-none transition-colors hover:border-volt/60 focus-visible:ring-2 focus-visible:ring-volt/50"
           @click="editActiveMesocycle"
@@ -117,7 +138,12 @@ function openPublishSheet(mesocycle: Mesocycle) {
 
       <section class="flex flex-col gap-3">
         <h2 class="eyebrow text-mist">Predefined templates</h2>
-        <div class="flex flex-col gap-2">
+        <PlanListSkeleton
+          v-if="loadingTemplates"
+          label="Loading the templates"
+          data-testid="templates-skeleton"
+        />
+        <div v-else class="flex flex-col gap-2">
           <div
             v-for="template in mesocycles.templates"
             :key="template.id"
@@ -194,9 +220,19 @@ function openPublishSheet(mesocycle: Mesocycle) {
         </button>
       </section>
 
-      <section v-if="mesocycles.mesocycles.length > 0" class="flex flex-col gap-3">
+      <section
+        v-if="loadingMesocycles || mesocycles.mesocycles.length > 0"
+        class="flex flex-col gap-3"
+      >
         <h2 class="eyebrow text-mist">Your mesocycles</h2>
-        <div class="flex flex-col gap-2">
+        <PlanListSkeleton
+          v-if="loadingMesocycles"
+          label="Loading your mesocycles"
+          detail="Duplicate this mesocycle as a starting point"
+          :stubs="auth.isAdmin ? 2 : 1"
+          data-testid="mesocycles-skeleton"
+        />
+        <div v-else class="flex flex-col gap-2">
           <div
             v-for="mesocycle in mesocycles.mesocycles"
             :key="mesocycle.id"

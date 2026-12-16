@@ -5,6 +5,7 @@ import { useExercisesStore } from '@/stores/exercises'
 import { nameEdit, summarizeDays, type PlanEdit } from '@/utils/planEdits'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
 import AppSheetHeader from '@/components/AppSheetHeader.vue'
+import AppSkeleton from '@/components/AppSkeleton.vue'
 import AppButton from '@/components/AppButton.vue'
 import PlanChangeList from '@/components/PlanChangeList.vue'
 import PlanDayGrid from '@/components/PlanDayGrid.vue'
@@ -189,9 +190,26 @@ async function send() {
       <div class="-mx-5 flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-0.5">
         <PlanChangeList :changes="changes" />
 
-        <p v-if="loading" class="text-sm text-mist" role="status">
-          Calculating what changes for each person…
-        </p>
+        <template v-if="loading">
+          <p class="text-sm text-mist" aria-hidden="true">
+            Calculating what changes for each person…
+          </p>
+          <AppSkeleton label="Calculating what changes for each person" class="flex flex-col gap-2">
+            <div
+              v-for="person in 2"
+              :key="person"
+              class="flex items-center gap-3 rounded-xl border border-line px-3 py-3"
+              :style="{ '--bone-delay': `${(person - 1) * 80}ms` }"
+            >
+              <div class="bone h-5 w-5 shrink-0 rounded-sm" />
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div class="bone my-1 h-3 w-32 rounded-sm" />
+                <div class="bone my-1 h-3 w-40 max-w-full rounded-sm" />
+              </div>
+              <div class="bone h-7 w-14 shrink-0 rounded-sm" />
+            </div>
+          </AppSkeleton>
+        </template>
 
         <template v-else-if="preview">
           <label

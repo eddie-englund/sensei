@@ -101,6 +101,13 @@ export async function mockAuthedSession(page: Page) {
     },
     { key, session },
   )
+
+  // The last route that matches wins, so this answer is for the tables that have
+  // no mock. Without it, such a request fails and the client tries again for 7 s.
+  await page.route('**/rest/v1/**', (route) => {
+    const wantsObject = (route.request().headers()['accept'] ?? '').includes('pgrst.object')
+    return route.fulfill({ json: wantsObject ? null : [] })
+  })
 }
 
 export const mesocyclePatches: Record<string, unknown>[] = []
@@ -828,4 +835,23 @@ export async function mockPublishTemplateApi(
     ]
     route.fulfill({ json: id })
   })
+}
+
+/**
+ * Each request for data stays open until the test calls the function that this
+ * returns. Then the routes of the other mocks answer. Call it after them. The
+ * profile is not held: the app does not start without it.
+ */
+export async function holdApi(page: Page) {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+
+  await page.route('**/rest/v1/**', async (route) => {
+    if (!route.request().url().includes('/profiles')) await released
+    await route.fallback()
+  })
+
+  return release
 }

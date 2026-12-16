@@ -8,6 +8,7 @@ import AppButton from '@/components/AppButton.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppProgressBar from '@/components/AppProgressBar.vue'
+import WorkoutSkeleton from '@/components/WorkoutSkeleton.vue'
 import WorkoutSwitcherSheet from '@/components/WorkoutSwitcherSheet.vue'
 import MesocycleActionsSheet from '@/components/MesocycleActionsSheet.vue'
 import ExerciseNoteSheet from '@/components/ExerciseNoteSheet.vue'
@@ -48,6 +49,13 @@ const mesocycles = useMesocyclesStore()
 
 const detail = ref<WorkoutDetail | null>(null)
 const loading = ref(true)
+/**
+ * The workout of this route, or null while the page still has a different one.
+ * The header and the progress show it before the rest of the data comes.
+ */
+const openWorkout = computed(() => (detail.value?.id === route.params.id ? detail.value : null))
+/** The cards that replaced the skeleton. They are in position, so they do not rise in. */
+const settledBlockKeys = ref(new Set<string>())
 const switcherOpen = ref(false)
 const actionsSheetOpen = ref(false)
 const noteSheetOpen = ref(false)
@@ -189,10 +197,13 @@ async function refreshCompletionState(workoutId: string) {
   }
 }
 
-/** Loads the workout. `quiet` keeps the page and the typed values on the screen. */
+/**
+ * Loads the workout. `quiet` keeps the typed values. The skeleton shows only when
+ * a different workout opens: a reload of the same workout keeps the page.
+ */
 async function load({ quiet = false } = {}) {
   const typed = quiet ? { ...draft } : {}
-  if (!quiet) loading.value = true
+  if (detail.value?.id !== route.params.id) loading.value = true
   nextWorkoutId.value = null
   mesocycleComplete.value = false
   firstSetWeightDraft.value = null // cancel any pending cross-fill from before this reload
@@ -213,6 +224,7 @@ async function load({ quiet = false } = {}) {
     await refreshCompletionState(detail.value.id)
   }
 
+  if (loading.value) settledBlockKeys.value = new Set(blocks.value.map((block) => block.key))
   loading.value = false
 }
 
@@ -802,12 +814,13 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
 <template>
   <div class="flex flex-1 flex-col">
     <AppPageHeader
-      :title="detail?.name ?? ''"
+      :loading="loading"
+      :title="openWorkout?.name ?? ''"
       :eyebrow="
-        detail
-          ? `Week ${detail.weekNumber}${detail.isDeload ? ' · Deload' : ''}${
-              detail.targetRir !== null
-                ? ` · Target RIR ${detail.targetRir}${detail.isDeload ? '+' : ''}`
+        openWorkout
+          ? `Week ${openWorkout.weekNumber}${openWorkout.isDeload ? ' · Deload' : ''}${
+              openWorkout.targetRir !== null
+                ? ` · Target RIR ${openWorkout.targetRir}${openWorkout.isDeload ? '+' : ''}`
                 : ''
             }`
           : undefined
@@ -838,7 +851,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
     </AppPageHeader>
 
     <div
-      v-if="detail && progress.total > 0"
+      v-if="openWorkout && progress.total > 0"
       class="sticky top-0 z-20 flex flex-col gap-2 border-b border-line bg-ink/90 px-5 py-3 backdrop-blur-md"
     >
       <div class="flex items-baseline justify-between">
@@ -993,10 +1006,12 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
       @cancel="editConfirmOpen = false"
     />
 
-    <main class="flex flex-1 flex-col gap-4 px-5 py-5">
-      <p v-if="loading" class="text-sm text-mist">Loading…</p>
+    <main v-if="loading" class="flex flex-1 flex-col">
+      <WorkoutSkeleton :has-progress="!openWorkout" />
+    </main>
 
-      <template v-else-if="detail">
+    <main v-else class="flex flex-1 flex-col gap-4 px-5 py-5">
+      <template v-if="detail">
         <div
           v-if="detail.complete"
           class="flex animate-rise items-center gap-3 rounded-2xl bg-volt px-4 py-4 text-ink shadow-[0_12px_32px_-16px] shadow-volt"
@@ -1065,8 +1080,11 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
         <article
           v-for="(block, blockIndex) in blocks"
           :key="block.key"
-          class="card flex animate-rise flex-col gap-3 p-4 transition-colors"
-          :class="block.exercises.every(isExerciseFullyLogged) ? 'border-volt/40' : ''"
+          class="card flex flex-col gap-3 p-4 transition-colors"
+          :class="[
+            block.exercises.every(isExerciseFullyLogged) ? 'border-volt/40' : '',
+            settledBlockKeys.has(block.key) ? '' : 'animate-rise',
+          ]"
           :style="{ animationDelay: `${Math.min(blockIndex, 6) * 50}ms` }"
           :aria-label="block.isSuperset ? 'Superset' : undefined"
         >

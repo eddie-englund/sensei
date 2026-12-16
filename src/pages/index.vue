@@ -4,7 +4,9 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkoutsStore } from '@/stores/workouts'
 import AppButton from '@/components/AppButton.vue'
+import AppPageHeader from '@/components/AppPageHeader.vue'
 import PlateMark from '@/components/PlateMark.vue'
+import WorkoutSkeleton from '@/components/WorkoutSkeleton.vue'
 
 const auth = useAuthStore()
 const workouts = useWorkoutsStore()
@@ -45,11 +47,19 @@ function goToWorkoutList() {
 
 <template>
   <div class="flex flex-1 flex-col">
-    <main
-      v-if="loading"
-      class="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center"
-    >
-      <p class="text-sm text-mist">Loading…</p>
+    <!-- The same shape as the workout page, which usually opens next. -->
+    <main v-if="loading" class="flex flex-1 animate-fade-in flex-col">
+      <AppPageHeader title="" loading>
+        <div
+          v-for="n in 2"
+          :key="n"
+          class="flex h-11 w-11 items-center justify-center"
+          aria-hidden="true"
+        >
+          <div class="bone h-5 w-5 rounded-md" />
+        </div>
+      </AppPageHeader>
+      <WorkoutSkeleton />
     </main>
 
     <main

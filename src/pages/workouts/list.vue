@@ -8,6 +8,7 @@ import AppPageHeader from '@/components/AppPageHeader.vue'
 import MesocycleLengthSheet from '@/components/MesocycleLengthSheet.vue'
 import MesocycleActionsSheet from '@/components/MesocycleActionsSheet.vue'
 import CoachUpdateSheet from '@/components/CoachUpdateSheet.vue'
+import WorkoutListSkeleton from '@/components/WorkoutListSkeleton.vue'
 
 const router = useRouter()
 const workouts = useWorkoutsStore()
@@ -44,7 +45,7 @@ function goToWorkout(id: string) {
 
 <template>
   <div class="flex flex-1 flex-col">
-    <AppPageHeader title="Workouts" :eyebrow="workouts.activeMesocycle?.name">
+    <AppPageHeader title="Workouts" :eyebrow="workouts.activeMesocycle?.name" :loading="loading">
       <AppButton
         v-if="workouts.activeMesocycle"
         variant="icon"
@@ -97,7 +98,7 @@ function goToWorkout(id: string) {
     <CoachUpdateSheet :mesocycle-id="loading ? null : (workouts.activeMesocycle?.id ?? null)" />
 
     <main class="flex flex-1 flex-col gap-7 px-5 py-4">
-      <p v-if="loading" class="text-sm text-mist">Loading…</p>
+      <WorkoutListSkeleton v-if="loading" />
 
       <template v-else>
         <section
