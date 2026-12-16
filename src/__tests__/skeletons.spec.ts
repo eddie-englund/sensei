@@ -112,6 +112,8 @@ describe('workout page', () => {
   const detailOf = (id: string, name: string): WorkoutDetail => ({
     id,
     mesocycleId: 'meso-1',
+    mesocycleName: 'Block',
+    mesocycleActive: true,
     dayNumber: 1,
     name,
     weekNumber: 1,

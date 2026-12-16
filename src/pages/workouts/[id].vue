@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { refDebounced } from '@vueuse/core'
+import { refDebounced, useDocumentVisibility } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkoutsStore } from '@/stores/workouts'
 import type { ExerciseDetail, SetMarker, SetViewModel, WorkoutDetail } from '@/stores/workouts'
@@ -56,6 +56,8 @@ const loading = ref(true)
 const openWorkout = computed(() => (detail.value?.id === route.params.id ? detail.value : null))
 /** The cards that replaced the skeleton. They are in position, so they do not rise in. */
 const settledBlockKeys = ref(new Set<string>())
+/** The workout is in a mesocycle that the user ended or replaced. */
+const readOnly = computed(() => detail.value !== null && !detail.value.mesocycleActive)
 const switcherOpen = ref(false)
 const actionsSheetOpen = ref(false)
 const noteSheetOpen = ref(false)
@@ -186,7 +188,18 @@ function seedDraft(loadedDetail: WorkoutDetail) {
 }
 
 async function refreshCompletionState(workoutId: string) {
+  if (readOnly.value) return
   if (!workouts.activeMesocycle) await workouts.fetchActiveMesocycle()
+  // The user can start a different mesocycle while this page is open. The next
+  // workout of that mesocycle does not follow this one.
+  if (
+    detail.value &&
+    workouts.activeMesocycle &&
+    workouts.activeMesocycle.id !== detail.value.mesocycleId
+  ) {
+    detail.value.mesocycleActive = false
+    return
+  }
   if (workouts.activeMesocycle) await workouts.fetchActiveMesocycleStructure()
 
   const current = workouts.currentWorkout
@@ -229,6 +242,23 @@ async function load({ quiet = false } = {}) {
 }
 
 onMounted(() => load())
+
+// A phone can keep this page open for days. The user can start a different
+// mesocycle in that time, so check again when the app comes back to the screen.
+const visibility = useDocumentVisibility()
+watch(visibility, async (state) => {
+  const current = detail.value
+  if (state !== 'visible' || !current) return
+  const active = await workouts.isMesocycleActive(current.mesocycleId)
+  if (active === null) return
+  current.mesocycleActive = active
+  if (active) return
+  nextWorkoutId.value = null
+  mesocycleComplete.value = false
+  setActionsOpen.value = false
+  exerciseActionsOpen.value = false
+})
+
 watch(
   () => route.params.id,
   () => load(),
@@ -347,6 +377,7 @@ function isExerciseFullyLogged(exercise: ExerciseDetail) {
 }
 
 async function logSet(exerciseId: string, setNumber: number) {
+  if (readOnly.value) return
   const entry = draft[draftKey(exerciseId, setNumber)]
   if (!entry?.weight || !entry.reps) return
 
@@ -403,7 +434,7 @@ function effectiveRir(exercise: ExerciseDetail, set: SetViewModel): number | nul
 
 /** The first open set of the workout. The RIR hint shows below it. */
 const nextOpenSet = computed(() => {
-  if (!detail.value || detail.value.complete) return null
+  if (!detail.value || detail.value.complete || readOnly.value) return null
   // Same order as on the screen: a superset alternates its exercises by round.
   for (const block of blocks.value) {
     for (const round of block.rounds) {
@@ -1012,6 +1043,22 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
 
     <main v-else class="flex flex-1 flex-col gap-4 px-5 py-5">
       <template v-if="detail">
+        <section
+          v-if="readOnly"
+          class="card flex animate-rise flex-col gap-3 border-ember/50 p-4"
+          aria-label="Inactive mesocycle"
+        >
+          <div class="flex flex-col gap-1">
+            <span class="eyebrow text-ember">Not your active mesocycle</span>
+            <p class="text-base font-semibold text-chalk">{{ detail.mesocycleName }}</p>
+            <p class="text-sm text-mist">
+              You ended or replaced this mesocycle. You can read this workout, but you cannot log
+              sets in it.
+            </p>
+          </div>
+          <AppButton @click="router.push({ name: '/' })">Go to current workout</AppButton>
+        </section>
+
         <div
           v-if="detail.complete"
           class="flex animate-rise items-center gap-3 rounded-2xl bg-volt px-4 py-4 text-ink shadow-[0_12px_32px_-16px] shadow-volt"
@@ -1032,7 +1079,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
         </div>
 
         <section
-          v-if="feedback.state.pendingDeload && !detail.isDeload"
+          v-if="feedback.state.pendingDeload && !detail.isDeload && !readOnly"
           class="card flex animate-rise flex-col gap-3 border-ember/50 p-4"
           aria-label="Deload recommendation"
         >
@@ -1115,6 +1162,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                 <button
                   v-if="feedback.adjustmentFor(exercise)"
                   type="button"
+                  :disabled="readOnly"
                   class="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-volt/50"
                   :aria-label="`Why ${adjustmentLabel(feedback.adjustmentFor(exercise)!)}`"
                   @click="openAdjustment(exercise, feedback.adjustmentFor(exercise)!)"
@@ -1146,7 +1194,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                   {{ formatRepRange(repRangeFor(exercise).range) }} reps
                 </button>
                 <button
-                  v-if="feedback.needsRating(exercise)"
+                  v-if="!readOnly && feedback.needsRating(exercise)"
                   type="button"
                   class="eyebrow animate-pop rounded-full border border-volt/60 px-2.5 py-1 font-semibold text-volt outline-none transition-colors hover:bg-volt hover:text-ink focus-visible:ring-2 focus-visible:ring-volt/50"
                   @click="feedback.openFor(exercise)"
@@ -1164,6 +1212,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
               </button>
             </div>
             <AppButton
+              v-if="!readOnly"
               variant="icon"
               aria-label="Exercise options"
               class="-mt-1.5 -mr-2"
@@ -1202,6 +1251,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                   type="button"
                   aria-haspopup="dialog"
                   title="Set options"
+                  :disabled="readOnly"
                   class="eyebrow flex h-12 w-16 shrink-0 flex-col items-start justify-center gap-1 rounded-xl border px-2.5 text-left outline-none transition-colors hover:border-volt/50 hover:text-chalk focus-visible:ring-2 focus-visible:ring-volt/50"
                   :class="
                     set.completedAt !== null
@@ -1257,7 +1307,13 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
                   Skipped
                 </span>
                 <span
-                  v-else-if="detail.complete"
+                  v-else-if="readOnly && set.completedAt === null"
+                  class="eyebrow flex h-12 flex-1 items-center rounded-xl border border-dashed border-line px-3 text-mist"
+                >
+                  Not logged
+                </span>
+                <span
+                  v-else-if="detail.complete || readOnly"
                   class="display flex h-12 flex-1 items-center text-2xl tabular-nums text-chalk"
                 >
                   {{ set.weight }} × {{ set.reps }}
@@ -1388,7 +1444,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
           </div>
 
           <AppButton
-            v-if="!detail.complete && block.isSuperset"
+            v-if="!detail.complete && !readOnly && block.isSuperset"
             variant="ghost"
             class="-mb-1 -ml-3 self-start"
             @click="addRound(block.exercises)"
@@ -1396,7 +1452,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
             + Add round
           </AppButton>
           <AppButton
-            v-else-if="!detail.complete"
+            v-else-if="!detail.complete && !readOnly"
             variant="ghost"
             class="-mb-1 -ml-3 self-start"
             @click="addSet(block.exercises[0]!)"
@@ -1406,7 +1462,7 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
         </article>
 
         <button
-          v-if="!detail.complete"
+          v-if="!detail.complete && !readOnly"
           type="button"
           class="flex min-h-14 items-center justify-center rounded-2xl border border-dashed border-line text-sm font-semibold text-mist outline-none transition-colors hover:border-volt/60 hover:text-volt focus-visible:ring-2 focus-visible:ring-volt/50"
           @click="openAddExercise"
