@@ -4,6 +4,7 @@ import { useWorkoutsStore } from '@/stores/workouts'
 import type { ExerciseHistoryEntry } from '@/stores/workouts'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
 import AppSheetHeader from '@/components/AppSheetHeader.vue'
+import AppSkeleton from '@/components/AppSkeleton.vue'
 
 const props = defineProps<{
   exerciseId: string
@@ -44,7 +45,22 @@ function formatDate(iso: string) {
   <AppBottomSheet v-model:open="open">
     <AppSheetHeader :title="exerciseName" @close="close" />
 
-    <p v-if="loading" class="text-sm text-mist">Loading…</p>
+    <AppSkeleton
+      v-if="loading"
+      label="Loading the history"
+      class="flex flex-col gap-4 overflow-hidden [--bone-color:var(--color-line)]"
+    >
+      <div
+        v-for="entry in 2"
+        :key="entry"
+        class="flex flex-col gap-1 rounded-xl border border-line bg-surface-raised p-4"
+        :style="{ '--bone-delay': `${(entry - 1) * 120}ms` }"
+      >
+        <div class="bone my-0.5 h-3 w-40 rounded-sm" />
+        <div class="bone mt-0.5 mb-1.5 h-3 w-20 rounded-sm" />
+        <div v-for="set in 3" :key="set" class="bone my-1.5 h-4 w-24 rounded-sm" />
+      </div>
+    </AppSkeleton>
 
     <p v-else-if="entries.length === 0" class="text-sm text-mist">
       No sets logged yet for this exercise.

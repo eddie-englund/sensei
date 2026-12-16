@@ -5,6 +5,7 @@ import AppBadge from '@/components/AppBadge.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
+import PlanDaysSkeleton from '@/components/PlanDaysSkeleton.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
 import PlanDayGrid from '@/components/PlanDayGrid.vue'
 import PushEditsSheet from '@/components/PushEditsSheet.vue'
@@ -213,10 +214,45 @@ onBeforeRouteLeave((to) => {
 
 <template>
   <div class="flex flex-1 flex-col">
-    <AppPageHeader :title="name || `Edit ${noun}`" :eyebrow="`Edit ${noun}`" />
+    <AppPageHeader
+      :title="name || (loading ? '' : `Edit ${noun}`)"
+      :eyebrow="`Edit ${noun}`"
+      :loading="loading"
+    />
 
     <main class="flex flex-1 flex-col gap-5 px-5 py-4">
-      <p v-if="loading" class="text-sm text-mist">Loading…</p>
+      <p
+        v-if="kind === 'template' && (loading || days.length > 0)"
+        class="text-sm leading-relaxed text-mist"
+      >
+        Your changes go into all weeks of the template. After you save, you can also send them to
+        the people who use it now.
+      </p>
+
+      <template v-if="loading">
+        <div
+          v-if="kind === 'mesocycle'"
+          class="card flex animate-fade-in flex-col gap-3 p-4"
+          aria-hidden="true"
+        >
+          <!-- The map of the mesocycle: one column for each week. -->
+          <div class="flex gap-1.5">
+            <div v-for="week in 5" :key="week" class="flex max-w-9 flex-1 flex-col gap-1.5">
+              <div
+                v-for="day in 4"
+                :key="day"
+                class="bone h-3 rounded border border-line"
+                :style="{ '--bone-delay': `${week * 70}ms` }"
+              />
+            </div>
+          </div>
+          <div class="flex h-[46px] flex-col justify-around">
+            <div class="bone h-3 w-full max-w-72 rounded-sm" />
+            <div class="bone h-3 w-40 rounded-sm" />
+          </div>
+        </div>
+        <PlanDaysSkeleton :label="`Loading the ${noun}`" variant="edit" />
+      </template>
 
       <template v-else-if="days.length === 0">
         <p class="text-sm text-mist">This {{ noun }} has no workouts.</p>
@@ -236,10 +272,6 @@ onBeforeRouteLeave((to) => {
             <template v-else>Your changes go into all {{ dayStates.length }} days.</template>
           </p>
         </div>
-        <p v-else class="text-sm leading-relaxed text-mist">
-          Your changes go into all weeks of the template. After you save, you can also send them to
-          the people who use it now.
-        </p>
 
         <section
           v-for="day in days"

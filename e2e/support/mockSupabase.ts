@@ -848,3 +848,22 @@ export async function mockPublishTemplateApi(
     route.fulfill({ json: id })
   })
 }
+
+/**
+ * Each request for data stays open until the test calls the function that this
+ * returns. Then the routes of the other mocks answer. Call it after them. The
+ * profile is not held: the app does not start without it.
+ */
+export async function holdApi(page: Page) {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+
+  await page.route('**/rest/v1/**', async (route) => {
+    if (!route.request().url().includes('/profiles')) await released
+    await route.fallback()
+  })
+
+  return release
+}

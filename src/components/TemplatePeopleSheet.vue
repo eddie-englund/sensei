@@ -7,6 +7,7 @@ import {
 } from '@/stores/mesocycles'
 import AppBottomSheet from '@/components/AppBottomSheet.vue'
 import AppSheetHeader from '@/components/AppSheetHeader.vue'
+import AppSkeleton from '@/components/AppSkeleton.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppProgressBar from '@/components/AppProgressBar.vue'
 
@@ -49,7 +50,23 @@ watch(open, async (isOpen) => {
     />
 
     <div class="-mx-5 flex min-h-0 flex-col gap-5 overflow-y-auto px-5">
-      <p v-if="loading" class="text-sm text-mist">Loading…</p>
+      <AppSkeleton v-if="loading" label="Loading the people" class="flex flex-col gap-1">
+        <p class="eyebrow text-mist">In progress</p>
+        <div class="flex flex-col divide-y divide-line">
+          <div
+            v-for="person in 3"
+            :key="person"
+            class="flex flex-col gap-2 py-3"
+            :style="{ '--bone-delay': `${(person - 1) * 80}ms` }"
+          >
+            <div class="flex h-5 items-center justify-between gap-3">
+              <div class="bone h-3 w-40 rounded-sm" />
+              <div class="bone h-3 w-20 shrink-0 rounded-sm" />
+            </div>
+            <div class="bone h-1.5 rounded-full" />
+          </div>
+        </div>
+      </AppSkeleton>
       <p v-else-if="errorMessage" class="text-sm text-ember" role="alert">{{ errorMessage }}</p>
       <p v-else-if="holders.length === 0" class="text-sm leading-relaxed text-mist">
         No person uses this template now. When a person starts a mesocycle from it, you see their

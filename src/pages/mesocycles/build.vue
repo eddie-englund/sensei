@@ -8,6 +8,7 @@ import type { SetMarker } from '@/stores/workouts'
 import { withStartingSets } from '@/utils/planStructure'
 import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
+import PlanDaysSkeleton from '@/components/PlanDaysSkeleton.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import ExercisePicker from '@/components/ExercisePicker.vue'
 import MuscleGroupPicker from '@/components/MuscleGroupPicker.vue'
@@ -58,7 +59,9 @@ const weekCount = ref(4)
 const workouts = ref<BuilderWorkout[]>([])
 /** The template that the new mesocycle belongs to. Its coach can push changes to it. */
 const templateId = ref<string | null>(null)
-const loading = ref(false)
+const loading = ref(true)
+/** No template and no mesocycle to copy: the plan starts with one empty row. */
+const startsBlank = !route.query.template && !route.query.clone
 const saving = ref(false)
 const errorMessage = ref('')
 const showReplaceConfirm = ref(false)
@@ -552,51 +555,71 @@ async function persistMesocycle() {
     <AppPageHeader title="Build mesocycle" eyebrow="New block" />
 
     <main class="flex flex-1 flex-col gap-6 px-5 py-4">
-      <p v-if="loading" class="text-sm text-mist">Loading…</p>
+      <div class="flex flex-col gap-2">
+        <label for="mesocycle-name" class="eyebrow text-mist">Mesocycle name</label>
+        <div
+          v-if="loading"
+          class="bone h-[50px] rounded-xl border border-line"
+          aria-hidden="true"
+        />
+        <input
+          v-else
+          id="mesocycle-name"
+          v-model="name"
+          type="text"
+          placeholder="e.g. Push Pull Legs — Spring block"
+          class="field w-full px-4 py-3"
+        />
+      </div>
 
-      <template v-else>
-        <div class="flex flex-col gap-2">
-          <label for="mesocycle-name" class="eyebrow text-mist">Mesocycle name</label>
-          <input
-            id="mesocycle-name"
-            v-model="name"
-            type="text"
-            placeholder="e.g. Push Pull Legs — Spring block"
-            class="field w-full px-4 py-3"
-          />
+      <div class="card flex flex-col gap-2 p-4">
+        <label for="week-count" class="eyebrow text-mist">Total weeks</label>
+        <div
+          v-if="loading"
+          class="bone h-14 w-24 rounded-xl border border-line"
+          aria-hidden="true"
+        />
+        <input
+          v-else
+          id="week-count"
+          v-model.number="weekCount"
+          type="number"
+          min="1"
+          class="field display h-14 w-24 px-3 text-center text-3xl tabular-nums text-volt"
+        />
+        <div v-if="loading" class="flex h-5 items-center" aria-hidden="true">
+          <div class="bone h-3 w-44 rounded-sm" />
         </div>
+        <p v-else class="text-sm text-mist">Week {{ weekCount }} will be a deload.</p>
+      </div>
 
-        <div class="card flex flex-col gap-2 p-4">
-          <label for="week-count" class="eyebrow text-mist">Total weeks</label>
-          <input
-            id="week-count"
-            v-model.number="weekCount"
-            type="number"
-            min="1"
-            class="field display h-14 w-24 px-3 text-center text-3xl tabular-nums text-volt"
-          />
-          <p class="text-sm text-mist">Week {{ weekCount }} will be a deload.</p>
-        </div>
+      <div class="flex flex-col gap-4">
+        <p class="text-sm text-mist">
+          These exercises repeat every week of the mesocycle, including the deload week.
+        </p>
+        <p class="text-sm text-mist">
+          Set the muscle group of each row first. Then the exercise list shows only the exercises
+          for that muscle group.
+        </p>
+        <p class="text-sm text-mist">
+          Tap a set number to change its type: normal, myo-rep, or myo-rep match. Tap
+          <span class="text-chalk">Superset</span> to do an exercise and the next one in
+          alternation, with no rest between them.
+        </p>
+        <p class="text-sm text-mist">
+          Tap the <span class="text-chalk">reps</span> chip of an exercise to give it its own rep
+          range for this mesocycle. Without one, your global range of
+          {{ formatRepRange(repGuidelines.globalRange) }} reps applies.
+        </p>
 
-        <div class="flex flex-col gap-4">
-          <p class="text-sm text-mist">
-            These exercises repeat every week of the mesocycle, including the deload week.
-          </p>
-          <p class="text-sm text-mist">
-            Set the muscle group of each row first. Then the exercise list shows only the exercises
-            for that muscle group.
-          </p>
-          <p class="text-sm text-mist">
-            Tap a set number to change its type: normal, myo-rep, or myo-rep match. Tap
-            <span class="text-chalk">Superset</span> to do an exercise and the next one in
-            alternation, with no rest between them.
-          </p>
-          <p class="text-sm text-mist">
-            Tap the <span class="text-chalk">reps</span> chip of an exercise to give it its own rep
-            range for this mesocycle. Without one, your global range of
-            {{ formatRepRange(repGuidelines.globalRange) }} reps applies.
-          </p>
-
+        <PlanDaysSkeleton
+          v-if="loading"
+          label="Loading the plan"
+          variant="build"
+          :days="startsBlank ? 1 : 2"
+          :rows="startsBlank ? 1 : 3"
+        />
+        <template v-else>
           <div
             v-for="(workout, workoutIndex) in workouts"
             :key="workout.key"
@@ -752,16 +775,18 @@ async function persistMesocycle() {
 
             <AppButton variant="secondary" @click="addExercise(workout)">Add exercise</AppButton>
           </div>
+        </template>
 
-          <AppButton variant="secondary" @click="addWorkout">Add workout</AppButton>
-        </div>
-
-        <p v-if="errorMessage" class="text-sm text-ember" role="alert">{{ errorMessage }}</p>
-
-        <AppButton :disabled="saving" @click="save">
-          {{ saving ? 'Saving…' : 'Save mesocycle' }}
+        <AppButton variant="secondary" :disabled="loading" @click="addWorkout">
+          Add workout
         </AppButton>
-      </template>
+      </div>
+
+      <p v-if="errorMessage" class="text-sm text-ember" role="alert">{{ errorMessage }}</p>
+
+      <AppButton :disabled="saving || loading" @click="save">
+        {{ saving ? 'Saving…' : 'Save mesocycle' }}
+      </AppButton>
     </main>
 
     <RepRangeSheet

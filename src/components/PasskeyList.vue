@@ -5,6 +5,7 @@ import { usePasskeysStore, type Passkey } from '@/stores/passkeys'
 import AppButton from '@/components/AppButton.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
 import AppSheetAction from '@/components/AppSheetAction.vue'
+import AppSkeleton from '@/components/AppSkeleton.vue'
 
 const store = usePasskeysStore()
 const { passkeys, loading } = storeToRefs(store)
@@ -89,7 +90,15 @@ async function confirmRemoval() {
         </AppButton>
       </li>
     </ul>
-    <p v-else-if="!loading" class="text-sm leading-relaxed text-mist">
+    <AppSkeleton
+      v-else-if="loading"
+      label="Loading your passkeys"
+      class="flex h-[62px] flex-col justify-center gap-2 rounded-xl border border-line bg-surface-raised px-4 [--bone-color:var(--color-line)]"
+    >
+      <div class="bone h-4 w-32 rounded-sm" />
+      <div class="bone h-3 w-44 rounded-sm" />
+    </AppSkeleton>
+    <p v-else class="text-sm leading-relaxed text-mist">
       Sign in with your face, fingerprint or screen lock. No email is necessary.
     </p>
 

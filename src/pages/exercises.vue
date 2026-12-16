@@ -9,13 +9,17 @@ import AppBadge from '@/components/AppBadge.vue'
 import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppSegmentedControl from '@/components/AppSegmentedControl.vue'
+import ExercisesSkeleton from '@/components/ExercisesSkeleton.vue'
 
 type Scope = 'all' | 'app-wide' | 'mine'
 
 const auth = useAuthStore()
 const exercisesStore = useExercisesStore()
 
-const loading = ref(true)
+/** True while there is nothing to show. A later visit shows the exercises of the store. */
+const loading = ref(!exercisesStore.loaded)
+/** The skeleton was on the screen. The content then replaces it with no entry animation. */
+const hadSkeleton = loading.value
 const search = ref('')
 const debouncedSearch = refDebounced(search, 120)
 const scope = ref<Scope>('all')
@@ -46,10 +50,15 @@ const counts = computed(() => {
   }
 })
 
-const scopeOptions = computed<{ value: Scope; label: string; count: number }[]>(() => [
-  { value: 'all', label: 'All', count: counts.value.all },
-  { value: 'app-wide', label: 'App-wide', count: counts.value['app-wide'] },
-  { value: 'mine', label: 'Mine', count: counts.value.mine },
+/** No count while the exercises load: a 0 is not correct. */
+function shownCount(value: Scope) {
+  return loading.value ? undefined : counts.value[value]
+}
+
+const scopeOptions = computed<{ value: Scope; label: string; count?: number }[]>(() => [
+  { value: 'all', label: 'All', count: shownCount('all') },
+  { value: 'app-wide', label: 'App-wide', count: shownCount('app-wide') },
+  { value: 'mine', label: 'Mine', count: shownCount('mine') },
 ])
 
 const visible = computed(() => {
@@ -90,7 +99,7 @@ function openEdit(exercise: Exercise) {
 
 <template>
   <div class="flex flex-1 flex-col">
-    <AppPageHeader title="Exercises" :eyebrow="`Library · ${counts.all}`">
+    <AppPageHeader title="Exercises" :eyebrow="loading ? 'Library' : `Library · ${counts.all}`">
       <AppButton variant="icon" aria-label="Add exercise" @click="openAdd">
         <svg
           viewBox="0 0 24 24"
@@ -142,7 +151,7 @@ function openEdit(exercise: Exercise) {
         <template v-else>App-wide exercises are read-only · yours are editable</template>
       </p>
 
-      <p v-if="loading" class="text-sm text-mist">Loading…</p>
+      <ExercisesSkeleton v-if="loading" />
 
       <div
         v-else-if="sections.length === 0"
@@ -164,7 +173,8 @@ function openEdit(exercise: Exercise) {
           v-for="(section, sectionIndex) in sections"
           :key="section.group"
           :aria-labelledby="`group-${section.group}`"
-          class="flex animate-rise flex-col gap-2.5"
+          class="flex flex-col gap-2.5"
+          :class="hadSkeleton ? '' : 'animate-rise'"
           :style="{ animationDelay: `${Math.min(sectionIndex, 8) * 40}ms` }"
         >
           <div class="flex items-baseline gap-3">
