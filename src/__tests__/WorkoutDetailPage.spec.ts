@@ -27,6 +27,8 @@ function detailFor(complete: boolean): WorkoutDetail {
   return {
     id: 'workout-1',
     mesocycleId: 'mesocycle-1',
+    mesocycleName: 'Block A',
+    mesocycleActive: true,
     dayNumber: 1,
     name: 'Push',
     weekNumber: 1,
@@ -66,6 +68,8 @@ function detailWithMixedSets(): WorkoutDetail {
   return {
     id: 'workout-1',
     mesocycleId: 'mesocycle-1',
+    mesocycleName: 'Block A',
+    mesocycleActive: true,
     dayNumber: 1,
     name: 'Push',
     weekNumber: 1,
@@ -1339,5 +1343,77 @@ describe('workout detail page — add and remove an exercise', () => {
   it('does not offer to add an exercise to a completed workout', async () => {
     const { wrapper } = await mountPage(detailFor(true))
     expect(wrapper.text()).not.toContain('+ Add exercise')
+  })
+})
+
+describe('workout detail page — inactive mesocycle', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function comeBackToTheApp() {
+    const state = vi.spyOn(document, 'visibilityState', 'get')
+    state.mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    return flushPromises().then(() => {
+      state.mockReturnValue('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+      return flushPromises()
+    })
+  }
+
+  it('shows the workout as read-only', async () => {
+    const { wrapper } = await mountPage({ ...detailWithMixedSets(), mesocycleActive: false })
+
+    expect(wrapper.find('[aria-label="Inactive mesocycle"]').text()).toContain('Block A')
+    expect(wrapper.text()).toContain('100 × 8')
+    expect(wrapper.text()).toContain('Not logged')
+    expect(wrapper.text()).not.toContain('+ Add')
+    expect(wrapper.find('input').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Log set"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Exercise options"]').exists()).toBe(false)
+    expect(wrapper.find('[title="Set options"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('shows no notice in the active mesocycle', async () => {
+    const { wrapper } = await mountPage(detailFor(false))
+    expect(wrapper.find('[aria-label="Inactive mesocycle"]').exists()).toBe(false)
+  })
+
+  it('does not offer the next workout of a different mesocycle', async () => {
+    const { wrapper, workouts } = await mountPage(detailWithMixedSets())
+    workouts.activeMesocycle = { id: 'mesocycle-2', name: 'Block A copy', clonedFromId: null }
+    const structureSpy = vi.spyOn(workouts, 'fetchActiveMesocycleStructure').mockResolvedValue()
+
+    await wrapper.findAll('input[placeholder="Weight"]')[1]!.setValue('100')
+    await wrapper.findAll('input[type="number"]')[1]!.setValue('8')
+    await wrapper.find('[aria-label="Log set"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Workout complete')
+    expect(wrapper.text()).not.toContain('Next workout')
+    expect(wrapper.find('[aria-label="Inactive mesocycle"]').exists()).toBe(true)
+    expect(structureSpy).not.toHaveBeenCalled()
+  })
+
+  it('becomes read-only when the mesocycle was replaced while the app was hidden', async () => {
+    const { wrapper, workouts } = await mountPage(detailFor(false))
+    const activeSpy = vi.spyOn(workouts, 'isMesocycleActive').mockResolvedValue(false)
+
+    await comeBackToTheApp()
+
+    expect(activeSpy).toHaveBeenCalledWith('mesocycle-1')
+    expect(wrapper.find('[aria-label="Inactive mesocycle"]').exists()).toBe(true)
+    expect(wrapper.find('input').exists()).toBe(false)
+  })
+
+  it('stays open for logs when the check gets no answer', async () => {
+    const { wrapper, workouts } = await mountPage(detailFor(false))
+    vi.spyOn(workouts, 'isMesocycleActive').mockResolvedValue(null)
+
+    await comeBackToTheApp()
+
+    expect(wrapper.find('[aria-label="Inactive mesocycle"]').exists()).toBe(false)
+    expect(wrapper.find('input').exists()).toBe(true)
   })
 })

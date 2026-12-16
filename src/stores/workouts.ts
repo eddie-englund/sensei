@@ -113,6 +113,9 @@ export interface ExerciseDetail {
 export interface WorkoutDetail {
   id: string
   mesocycleId: string
+  mesocycleName: string
+  /** False: the user ended or replaced the mesocycle. Its workouts are read-only. */
+  mesocycleActive: boolean
   /** The template that the mesocycle belongs to. */
   templateId?: string | null
   dayNumber: number
@@ -415,6 +418,17 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       : null
   }
 
+  /** Null: the answer is not known, for example because there is no connection. */
+  async function isMesocycleActive(mesocycleId: string): Promise<boolean | null> {
+    const { data, error } = await supabase
+      .from('mesocycles')
+      .select('is_active')
+      .eq('id', mesocycleId)
+      .maybeSingle()
+
+    return error || !data ? null : (data.is_active as boolean)
+  }
+
   async function fetchActiveMesocycleStructure() {
     if (!activeMesocycle.value) {
       structure.value = []
@@ -462,7 +476,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
         id, day_number, name,
         mesocycle_weeks (
           id, week_number, is_deload, mesocycle_id,
-          mesocycles ( id, name, cloned_from_id, template_id )
+          mesocycles ( id, name, cloned_from_id, template_id, is_active )
         )
       `,
       )
@@ -683,6 +697,8 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     return {
       id: workoutRow.id,
       mesocycleId,
+      mesocycleName: mesocycle.name as string,
+      mesocycleActive: mesocycle.is_active !== false,
       templateId: (mesocycle.template_id as string | null | undefined) ?? null,
       dayNumber: workoutRow.day_number,
       name: workoutRow.name,
@@ -1152,6 +1168,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     currentWorkout,
     weekSummaries,
     fetchActiveMesocycle,
+    isMesocycleActive,
     fetchActiveMesocycleStructure,
     fetchWorkoutDetail,
     fetchExerciseHistory,

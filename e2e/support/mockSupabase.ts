@@ -182,7 +182,26 @@ function parseInFilter(value: string | null): string[] {
   return value.slice(4, -1).split(',').filter(Boolean)
 }
 
+/**
+ * The feedback tables, with no rows. Without a mock, the workout page waits
+ * for requests that fail when the local Supabase stack does not run.
+ */
+async function mockEmptyFeedbackApi(page: Page) {
+  for (const table of [
+    'muscle_group_feedback',
+    'exercise_feedback',
+    'volume_adjustments',
+    'mesocycle_updates',
+  ]) {
+    await page.route(`**/rest/v1/${table}*`, (route) => {
+      if (route.request().method() === 'GET') route.fulfill({ json: [] })
+      else route.fulfill({ status: 204 })
+    })
+  }
+}
+
 export async function mockWorkoutsApi(page: Page) {
+  await mockEmptyFeedbackApi(page)
   mesocyclePatches.length = 0
   for (const key of Object.keys(weekNotes)) delete weekNotes[key]
   for (const key of Object.keys(pinnedNotes)) delete pinnedNotes[key]
@@ -638,9 +657,9 @@ export async function mockExerciseSwapApi(page: Page) {
   })
 
   await page.route('**/rest/v1/exercise_pinned_notes*', (route) => route.fulfill({ json: [] }))
+  await page.route('**/rest/v1/exercise_set_markers*', (route) => route.fulfill({ json: [] }))
   await page.route('**/rest/v1/exercise_week_notes*', (route) => route.fulfill({ json: [] }))
-  await page.route('**/rest/v1/exercise_feedback*', (route) => route.fulfill({ status: 204 }))
-  await page.route('**/rest/v1/volume_adjustments*', (route) => route.fulfill({ json: [] }))
+  await mockEmptyFeedbackApi(page)
   await page.route('**/rest/v1/workout_sets*', (route) => {
     route.fulfill({ status: route.request().method() === 'DELETE' ? 204 : 200, json: [] })
   })
