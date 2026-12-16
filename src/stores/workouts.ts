@@ -11,6 +11,7 @@ import {
   deloadSetCounts,
   pickDeloadReference,
 } from '@/utils/progression/deload'
+import { matchSlotRows, withStartingSets, type SlotRow } from '@/utils/planStructure'
 import type { JointPainRating, MuscleGroup } from '@/utils/progression/types'
 
 type Row = Record<string, unknown>
@@ -28,7 +29,7 @@ interface WeekNoteRow {
   content: string
 }
 
-interface ExerciseRow {
+export interface ExerciseRow {
   id: string
   order_index: number
   target_sets: number
@@ -36,14 +37,14 @@ interface ExerciseRow {
   exercises?: { muscle_group: string | null } | null
 }
 
-interface WorkoutRow {
+export interface WorkoutRow {
   id: string
   day_number: number
   name: string
   mesocycle_workout_exercises: ExerciseRow[]
 }
 
-interface WeekRow {
+export interface WeekRow {
   id: string
   week_number: number
   is_deload: boolean
@@ -112,6 +113,8 @@ export interface ExerciseDetail {
 export interface WorkoutDetail {
   id: string
   mesocycleId: string
+  /** The template that the mesocycle belongs to. */
+  templateId?: string | null
   dayNumber: number
   name: string
   weekNumber: number
@@ -147,11 +150,11 @@ function isExerciseComplete(exercise: ExerciseRow): boolean {
   return loggedCount >= exercise.target_sets
 }
 
-function isWorkoutComplete(workout: WorkoutRow): boolean {
+export function isWorkoutComplete(workout: WorkoutRow): boolean {
   return workout.mesocycle_workout_exercises.every(isExerciseComplete)
 }
 
-function sortStructure(weeks: WeekRow[]) {
+export function sortStructure(weeks: WeekRow[]) {
   weeks.sort((a, b) => a.week_number - b.week_number)
   for (const week of weeks) {
     week.mesocycle_workouts.sort((a, b) => a.day_number - b.day_number)
@@ -166,7 +169,7 @@ function sortStructure(weeks: WeekRow[]) {
  * completes it with the decreased counts, so the week can stop being a deload
  * (the mesocycle gets longer) with no data to restore.
  */
-function applyDeloadSetCounts(weeks: WeekRow[]) {
+export function applyDeloadSetCounts(weeks: WeekRow[]) {
   for (const week of weeks) {
     if (!week.is_deload) continue
     for (const workout of week.mesocycle_workouts) {
@@ -229,25 +232,34 @@ interface TemplateWorkout {
   mesocycle_workout_exercises: TemplateExercise[]
 }
 
-async function fetchWeekOnePattern(mesocycleId: string): Promise<TemplateWorkout[]> {
-  const { data: week1 } = await supabase
-    .from('mesocycle_weeks')
-    .select('id')
-    .eq('mesocycle_id', mesocycleId)
-    .eq('week_number', 1)
-    .single()
-
-  if (!week1) return []
+/** The workouts that a new week starts with: see withStartingSets. */
+async function fetchNewestPattern(currentWeeks: WeekRow[]): Promise<TemplateWorkout[]> {
+  const firstWeekId = currentWeeks[0]?.id
+  const lastWeekId = currentWeeks[currentWeeks.length - 1]?.id
+  if (!firstWeekId || !lastWeekId) return []
 
   const { data } = await supabase
     .from('mesocycle_workouts')
     .select(
-      'day_number, name, mesocycle_workout_exercises ( exercise_id, order_index, target_sets, superset_group )',
+      'mesocycle_week_id, day_number, name, mesocycle_workout_exercises ( exercise_id, order_index, target_sets, superset_group )',
     )
-    .eq('mesocycle_week_id', week1.id)
+    .in('mesocycle_week_id', [...new Set([firstWeekId, lastWeekId])])
     .order('day_number')
 
-  return (data ?? []) as unknown as TemplateWorkout[]
+  const rows = (data ?? []) as unknown as (TemplateWorkout & { mesocycle_week_id: string })[]
+  return rows
+    .filter((workout) => workout.mesocycle_week_id === lastWeekId)
+    .map((workout) => ({
+      ...workout,
+      mesocycle_workout_exercises: withStartingSets(
+        workout.mesocycle_workout_exercises,
+        rows.find(
+          (candidate) =>
+            candidate.mesocycle_week_id === firstWeekId &&
+            candidate.day_number === workout.day_number,
+        )?.mesocycle_workout_exercises ?? [],
+      ),
+    }))
 }
 
 async function lengthenMesocycle(
@@ -256,7 +268,7 @@ async function lengthenMesocycle(
   currentCount: number,
   newWeekCount: number,
 ) {
-  const template = await fetchWeekOnePattern(mesocycleId)
+  const template = await fetchNewestPattern(currentWeeks)
   if (template.length === 0) return
 
   const oldLastWeek = currentWeeks.find((week) => week.week_number === currentCount)
@@ -450,7 +462,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
         id, day_number, name,
         mesocycle_weeks (
           id, week_number, is_deload, mesocycle_id,
-          mesocycles ( id, name, cloned_from_id )
+          mesocycles ( id, name, cloned_from_id, template_id )
         )
       `,
       )
@@ -536,8 +548,9 @@ export const useWorkoutsStore = defineStore('workouts', () => {
 
     const refWeekId = await resolveReferenceWeekId(mesocycleId, weekNumber, clonedFromId)
 
-    const referenceByOrderIndex = new Map<number, Map<number, SetRow>>()
-    const referenceExerciseIdByOrderIndex = new Map<number, string>()
+    // Matched by exercise, not by position: the weeks of a mesocycle can have a
+    // different order. The same exercise can be in a workout two times.
+    const referencesByExerciseId = new Map<string, Map<number, SetRow>[]>()
 
     if (refWeekId) {
       const { data: refWorkout } = await supabase
@@ -555,20 +568,22 @@ export const useWorkoutsStore = defineStore('workouts', () => {
           )
           .eq('mesocycle_workout_id', refWorkout.id)
 
-        for (const refExercise of (refExerciseRows ?? []) as unknown as (Row & {
+        const refExercises = (refExerciseRows ?? []) as unknown as (Row & {
           workout_sets: SetRow[]
-        })[]) {
+        })[]
+        refExercises.sort((a, b) => (a.order_index as number) - (b.order_index as number))
+        for (const refExercise of refExercises) {
           const setsByNumber = new Map<number, SetRow>()
           for (const set of refExercise.workout_sets) {
             if (set.completed_at !== null) {
               setsByNumber.set(set.set_number, set)
             }
           }
-          referenceByOrderIndex.set(refExercise.order_index as number, setsByNumber)
-          referenceExerciseIdByOrderIndex.set(
-            refExercise.order_index as number,
-            refExercise.exercise_id as string,
-          )
+          const refExerciseId = refExercise.exercise_id as string
+          referencesByExerciseId.set(refExerciseId, [
+            ...(referencesByExerciseId.get(refExerciseId) ?? []),
+            setsByNumber,
+          ])
         }
       }
     }
@@ -591,10 +606,10 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       for (const set of exercise.workout_sets) {
         loggedByNumber.set(set.set_number, set)
       }
-      const referenceSets = referenceByOrderIndex.get(orderIndex)
-      // A deload weight comes from the results of the same exercise only.
-      const deloadReferenceSets =
-        referenceExerciseIdByOrderIndex.get(orderIndex) === exerciseId ? referenceSets : undefined
+      const occurrence = exercises
+        .slice(0, exerciseIndex)
+        .filter((candidate) => candidate.exercise_id === exerciseId).length
+      const referenceSets = referencesByExerciseId.get(exerciseId)?.[occurrence]
 
       const setNumbers = new Set<number>()
       for (let n = 1; n <= targetSets; n++) setNumbers.add(n)
@@ -610,7 +625,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
           // results of the week before.
           const deload =
             isDeload && !logged
-              ? deloadSet(deloadReferenceFor(deloadReferenceSets, setNumber), referenceTargetRir)
+              ? deloadSet(deloadReferenceFor(referenceSets, setNumber), referenceTargetRir)
               : null
           const suggestion =
             logged || isDeload
@@ -668,6 +683,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     return {
       id: workoutRow.id,
       mesocycleId,
+      templateId: (mesocycle.template_id as string | null | undefined) ?? null,
       dayNumber: workoutRow.day_number,
       name: workoutRow.name,
       weekNumber,
@@ -815,15 +831,13 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     return { error }
   }
 
-  // Weeks duplicate the whole workout structure independently — the only link
-  // between "the same exercise slot" across weeks is its position (day_number +
-  // order_index). Shared by addSet/removeSet/swapExercise to find later weeks' rows.
+  /** The row itself and the rows of the same slot in the later weeks: see matchSlotRows. */
   async function findMatchingSlotRows(mesocycleWorkoutExerciseId: string) {
     const { data: current, error: currentError } = await supabase
       .from('mesocycle_workout_exercises')
       .select(
         `
-        id, order_index,
+        id, exercise_id, order_index,
         mesocycle_workouts!inner (
           day_number,
           mesocycle_weeks!inner ( week_number, mesocycle_id )
@@ -840,30 +854,43 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     const workout = current.mesocycle_workouts as unknown as Row
     const week = workout.mesocycle_weeks as unknown as Row
 
-    const { data: laterRows, error: laterError } = await supabase
+    const { data: dayRows, error: dayError } = await supabase
       .from('mesocycle_workout_exercises')
       .select(
         `
-        id, target_sets,
+        id, exercise_id, order_index, target_sets,
         mesocycle_workouts!inner (
           day_number,
           mesocycle_weeks!inner ( week_number, mesocycle_id )
         )
       `,
       )
-      .eq('order_index', current.order_index)
       .eq('mesocycle_workouts.day_number', workout.day_number as number)
       .eq('mesocycle_workouts.mesocycle_weeks.mesocycle_id', week.mesocycle_id as string)
       .gte('mesocycle_workouts.mesocycle_weeks.week_number', week.week_number as number)
 
-    if (laterError || !laterRows) {
+    if (dayError || !dayRows) {
       return {
         rows: null,
-        error: laterError ?? new Error('Could not load following weeks.'),
+        error: dayError ?? new Error('Could not load following weeks.'),
       }
     }
 
-    return { rows: laterRows as unknown as { id: string; target_sets: number }[], error: null }
+    const toSlotRow = (row: Row): SlotRow & { target_sets: number } => ({
+      id: row.id as string,
+      exercise_id: row.exercise_id as string,
+      order_index: row.order_index as number,
+      target_sets: row.target_sets as number,
+      week_number: ((row.mesocycle_workouts as Row).mesocycle_weeks as Row).week_number as number,
+    })
+
+    return {
+      rows: matchSlotRows(
+        toSlotRow(current as unknown as Row),
+        (dayRows as unknown as Row[]).map(toSlotRow),
+      ),
+      error: null,
+    }
   }
 
   async function addSet(mesocycleWorkoutExerciseId: string, currentTargetSets: number) {
@@ -1083,49 +1110,16 @@ export const useWorkoutsStore = defineStore('workouts', () => {
     /** week: this week only. mesocycle: this week and later. later: later weeks only. */
     scope: 'week' | 'mesocycle' | 'later'
   }) {
-    const { data: current } = await supabase
-      .from('mesocycle_workout_exercises')
-      .select(
-        `
-        id, order_index,
-        mesocycle_workouts!inner (
-          day_number,
-          mesocycle_weeks!inner ( week_number, mesocycle_id )
-        )
-      `,
-      )
-      .eq('id', input.mesocycleWorkoutExerciseId)
-      .single()
-
-    if (!current) return { error: new Error('Exercise not found') }
-
     let targetIds = [input.mesocycleWorkoutExerciseId]
 
     if (input.scope !== 'week') {
-      const workout = current.mesocycle_workouts as unknown as Row
-      const week = workout.mesocycle_weeks as unknown as Row
+      const { rows, error: rowsError } = await findMatchingSlotRows(
+        input.mesocycleWorkoutExerciseId,
+      )
+      if (rowsError || !rows) return { error: rowsError }
 
-      // Weeks duplicate the whole workout structure independently — the only
-      // link between "the same exercise slot" across weeks is its position
-      // (day_number + order_index), so find every later week's matching row.
-      const { data: laterRows } = await supabase
-        .from('mesocycle_workout_exercises')
-        .select(
-          `
-          id,
-          mesocycle_workouts!inner (
-            day_number,
-            mesocycle_weeks!inner ( week_number, mesocycle_id )
-          )
-        `,
-        )
-        .eq('order_index', current.order_index)
-        .eq('mesocycle_workouts.day_number', workout.day_number as number)
-        .eq('mesocycle_workouts.mesocycle_weeks.mesocycle_id', week.mesocycle_id as string)
-        .gte('mesocycle_workouts.mesocycle_weeks.week_number', week.week_number as number)
-
-      targetIds = (laterRows ?? [])
-        .map((row) => row.id as string)
+      targetIds = rows
+        .map((row) => row.id)
         .filter((id) => input.scope === 'mesocycle' || id !== input.mesocycleWorkoutExerciseId)
       if (targetIds.length === 0) return { error: null }
     }

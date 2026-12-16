@@ -291,6 +291,39 @@ describe('mesocycles/build.vue target_sets carry-through', () => {
 
     const exerciseRows = lastInsert['mesocycle_workout_exercises']!
     expect(exerciseRows[0]!.target_sets).toBe(5)
+    // The link to the template lets its coach send changes to this mesocycle.
+    expect(lastInsert['mesocycles']![0]!.template_id).toBe('template-1')
+  })
+
+  it('links a clone to the template of its source', async () => {
+    setReadResponse('mesocycles', [
+      { id: 'source-1', name: 'Old block', template_id: 'template-1' },
+    ])
+    setReadResponse('mesocycle_weeks', [{ id: 'week-1', week_number: 1 }])
+    setReadResponse('mesocycle_workouts', [
+      { id: 'workout-1', mesocycle_week_id: 'week-1', day_number: 1, name: 'Day 1' },
+    ])
+    setReadResponse('mesocycle_workout_exercises', [
+      {
+        id: 'row-1',
+        mesocycle_workout_id: 'workout-1',
+        exercise_id: 'e1',
+        order_index: 0,
+        target_sets: 2,
+      },
+    ])
+
+    const { wrapper } = await mountBuild('none', { clone: 'source-1' })
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Save mesocycle'))!
+      .trigger('click')
+    await flushPromises()
+
+    expect(lastInsert['mesocycles']![0]).toMatchObject({
+      cloned_from_id: 'source-1',
+      template_id: 'template-1',
+    })
   })
 })
 

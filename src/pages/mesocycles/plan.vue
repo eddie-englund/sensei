@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import PublishTemplateSheet from '@/components/PublishTemplateSheet.vue'
+import TemplatePeopleSheet from '@/components/TemplatePeopleSheet.vue'
 import { useMesocyclesStore, type Mesocycle, type MesocycleTemplate } from '@/stores/mesocycles'
 import { useAuthStore } from '@/stores/auth'
 
@@ -52,6 +53,25 @@ function editTemplateRepRanges(templateId: string) {
   router.push({ name: '/mesocycles/rep-ranges', query: { template: templateId } })
 }
 
+const peopleSheetOpen = ref(false)
+const peopleTarget = ref<MesocycleTemplate | null>(null)
+
+const activeMesocycle = computed(() => mesocycles.mesocycles.find((item) => item.is_active) ?? null)
+
+function openPeople(template: MesocycleTemplate) {
+  peopleTarget.value = template
+  peopleSheetOpen.value = true
+}
+
+function editTemplate(templateId: string) {
+  router.push({ name: '/mesocycles/edit', query: { template: templateId } })
+}
+
+function editActiveMesocycle() {
+  if (!activeMesocycle.value) return
+  router.push({ name: '/mesocycles/edit', query: { mesocycle: activeMesocycle.value.id } })
+}
+
 /** A coach can change only the templates that they made. */
 function canEditTemplate(template: MesocycleTemplate) {
   return auth.isAdmin && template.created_by !== null && template.created_by === auth.user?.id
@@ -68,6 +88,21 @@ function openPublishSheet(mesocycle: Mesocycle) {
     <AppPageHeader title="Plan mesocycle" eyebrow="Start a new block" />
 
     <main class="flex flex-1 flex-col gap-8 px-5 py-4">
+      <section v-if="activeMesocycle" class="flex flex-col gap-3">
+        <h2 class="eyebrow text-mist">In progress</h2>
+        <button
+          type="button"
+          class="card flex items-center justify-between gap-3 px-4 py-4 text-left outline-none transition-colors hover:border-volt/60 focus-visible:ring-2 focus-visible:ring-volt/50"
+          @click="editActiveMesocycle"
+        >
+          <span class="flex min-w-0 flex-col gap-0.5">
+            <span class="truncate font-semibold text-chalk">{{ activeMesocycle.name }}</span>
+            <span class="text-sm text-mist">Add, swap, or remove exercises</span>
+          </span>
+          <span class="shrink-0 text-sm font-semibold text-volt">Edit</span>
+        </button>
+      </section>
+
       <section class="flex flex-col gap-3">
         <h2 class="eyebrow text-mist">Start from scratch</h2>
         <button
@@ -97,6 +132,32 @@ function openPublishSheet(mesocycle: Mesocycle) {
               <p class="text-sm text-mist">{{ template.description }}</p>
             </button>
 
+            <!-- Coach only: who uses the template, and the editor. -->
+            <button
+              v-if="canEditTemplate(template)"
+              type="button"
+              class="eyebrow flex w-18 shrink-0 flex-col items-center justify-center gap-1.5 border-l border-dashed border-line text-mist outline-none transition-colors hover:bg-surface-raised hover:text-volt focus-visible:ring-2 focus-visible:ring-volt/50"
+              :aria-label="`Manage the template ${template.name}`"
+              @click="openPeople(template)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="h-5 w-5"
+                aria-hidden="true"
+              >
+                <circle cx="9" cy="8" r="3.2" />
+                <path
+                  d="M3 19c.6-3.4 3-5 6-5s5.400 1.600 6 5M16 5.200a3.200 3.200 0 0 1 0 5.600M18 14.400c1.700.8 2.700 2.300 3 4.600"
+                />
+              </svg>
+              Manage
+            </button>
+
             <!-- Coach only: change the rep ranges of a template that the coach made. -->
             <button
               v-if="canEditTemplate(template)"
@@ -105,8 +166,10 @@ function openPublishSheet(mesocycle: Mesocycle) {
               :aria-label="`Edit the rep ranges of the template ${template.name}`"
               @click="editTemplateRepRanges(template.id)"
             >
-              <span class="relative h-1 w-5 rounded-full bg-current/25" aria-hidden="true">
-                <span class="absolute inset-y-0 right-1 left-1.5 rounded-full bg-current" />
+              <span class="flex h-5 items-center" aria-hidden="true">
+                <span class="relative h-1 w-5 rounded-full bg-current/25">
+                  <span class="absolute inset-y-0 right-1 left-1.5 rounded-full bg-current" />
+                </span>
               </span>
               Reps
             </button>
@@ -155,8 +218,10 @@ function openPublishSheet(mesocycle: Mesocycle) {
               :aria-label="`Edit the rep ranges of ${mesocycle.name}`"
               @click="editMesocycleRepRanges(mesocycle.id)"
             >
-              <span class="relative h-1 w-5 rounded-full bg-current/25" aria-hidden="true">
-                <span class="absolute inset-y-0 right-1 left-1.5 rounded-full bg-current" />
+              <span class="flex h-5 items-center" aria-hidden="true">
+                <span class="relative h-1 w-5 rounded-full bg-current/25">
+                  <span class="absolute inset-y-0 right-1 left-1.5 rounded-full bg-current" />
+                </span>
               </span>
               Reps
             </button>
@@ -209,6 +274,11 @@ function openPublishSheet(mesocycle: Mesocycle) {
       </section>
     </main>
 
+    <TemplatePeopleSheet
+      v-model:open="peopleSheetOpen"
+      :template="peopleTarget"
+      @edit="editTemplate"
+    />
     <PublishTemplateSheet
       v-model:open="publishSheetOpen"
       :mesocycle="publishTarget"

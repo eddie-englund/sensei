@@ -78,12 +78,25 @@ vi.mock('@/utils/supabase', () => {
   return { supabase: { from: (table: string) => createChain(table) } }
 })
 
+/** A row of the day, as the query for the later weeks returns it. */
+function dayRow(id: string, week: number, extra: Row = {}): Row {
+  return {
+    id,
+    exercise_id: 'exercise-bench',
+    order_index: 2,
+    target_sets: 3,
+    mesocycle_workouts: { mesocycle_weeks: { week_number: week } },
+    ...extra,
+  }
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
   calls = []
   failTable = null
   currentRow = {
     id: 'exercise-1',
+    exercise_id: 'exercise-bench',
     order_index: 2,
     mesocycle_workouts: {
       day_number: 1,
@@ -226,8 +239,8 @@ describe('removeSet', () => {
 
   it('mesocycle scope decrements every matching-slot row and deletes each trailing set', async () => {
     laterRows = [
-      { id: 'exercise-1', target_sets: 4 },
-      { id: 'exercise-2', target_sets: 4 },
+      dayRow('exercise-1', 2, { target_sets: 4 }),
+      dayRow('exercise-2', 3, { target_sets: 4 }),
     ]
 
     const workouts = useWorkoutsStore()
@@ -283,8 +296,8 @@ describe('removeSet', () => {
 
   it('mesocycle scope skips rows already down to their last set', async () => {
     laterRows = [
-      { id: 'exercise-1', target_sets: 4 },
-      { id: 'exercise-2', target_sets: 1 },
+      dayRow('exercise-1', 2, { target_sets: 4 }),
+      dayRow('exercise-2', 3, { target_sets: 1 }),
     ]
 
     const workouts = useWorkoutsStore()

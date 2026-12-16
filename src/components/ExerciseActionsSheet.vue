@@ -9,10 +9,18 @@ withDefaults(
     feedbackAvailable?: boolean
     /** The rep range that applies to the exercise, for example "8–12". */
     repRangeLabel?: string
+    /** False: it is the only exercise, or the workout is complete. */
+    removable?: boolean
   }>(),
-  { feedbackAvailable: false, repRangeLabel: '' },
+  { feedbackAvailable: false, repRangeLabel: '', removable: false },
 )
-const emit = defineEmits<{ 'view-history': []; swap: []; feedback: []; 'rep-range': [] }>()
+const emit = defineEmits<{
+  'view-history': []
+  swap: []
+  feedback: []
+  'rep-range': []
+  remove: []
+}>()
 const open = defineModel<boolean>('open', { default: false })
 
 function close() {
@@ -38,6 +46,11 @@ function chooseSwap() {
   close()
   emit('swap')
 }
+
+function chooseRemove() {
+  close()
+  emit('remove')
+}
 </script>
 
 <template>
@@ -58,5 +71,9 @@ function chooseSwap() {
     </AppSheetAction>
 
     <AppSheetAction @click="chooseSwap"> Swap exercise </AppSheetAction>
+
+    <AppSheetAction v-if="removable" tone="danger" @click="chooseRemove">
+      Remove exercise
+    </AppSheetAction>
   </AppBottomSheet>
 </template>

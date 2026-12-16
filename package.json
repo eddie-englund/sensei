@@ -20,6 +20,7 @@
     "supabase:start": "supabase start --exclude edge-runtime",
     "supabase:stop": "supabase stop",
     "supabase:reset": "supabase db reset",
+    "supabase:test": "supabase test db",
     "supabase:env": "node scripts/write-local-env.mjs"
   },
   "dependencies": {

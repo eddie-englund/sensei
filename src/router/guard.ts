@@ -14,7 +14,8 @@ export function resolveRedirect(
     return { name: '/' }
   }
 
-  if (to.name === '/mesocycles/templates/build' && !auth.isAdmin) {
+  const isTemplateEditor = to.name === '/mesocycles/edit' && to.query.template !== undefined
+  if ((to.name === '/mesocycles/templates/build' || isTemplateEditor) && !auth.isAdmin) {
     return { name: '/mesocycles/plan' }
   }
 }

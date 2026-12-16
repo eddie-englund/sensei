@@ -78,6 +78,7 @@ beforeEach(() => {
   failTable = null
   currentRow = {
     id: 'ex-row-1',
+    exercise_id: 'exercise-bench',
     order_index: 2,
     mesocycle_workouts: {
       day_number: 1,
@@ -87,6 +88,18 @@ beforeEach(() => {
   laterRows = []
 })
 
+/** A row of the day, as the query for the later weeks returns it. */
+function dayRow(id: string, week: number, extra: Row = {}): Row {
+  return {
+    id,
+    exercise_id: 'exercise-bench',
+    order_index: 2,
+    target_sets: 3,
+    mesocycle_workouts: { mesocycle_weeks: { week_number: week } },
+    ...extra,
+  }
+}
+
 describe('swapExercise', () => {
   it('returns an error and does nothing else when the row is not found', async () => {
     currentRow = null
@@ -94,7 +107,7 @@ describe('swapExercise', () => {
     const { error } = await workouts.swapExercise({
       mesocycleWorkoutExerciseId: 'ex-row-1',
       newExerciseId: 'exercise-squat',
-      scope: 'week',
+      scope: 'mesocycle',
     })
 
     expect(error).toBeInstanceOf(Error)
@@ -111,13 +124,12 @@ describe('swapExercise', () => {
 
     expect(error).toBeNull()
     expect(calls.map((c) => ({ table: c.table, op: c.op }))).toEqual([
-      { table: 'mesocycle_workout_exercises', op: 'select' },
       { table: 'workout_sets', op: 'delete' },
       { table: 'exercise_feedback', op: 'delete' },
       { table: 'mesocycle_workout_exercises', op: 'update' },
     ])
 
-    const [, deleteCall, , updateCall] = calls
+    const [deleteCall, , updateCall] = calls
     expect(deleteCall!.filters).toEqual([
       { column: 'mesocycle_workout_exercise_id', value: ['ex-row-1'] },
     ])
@@ -125,8 +137,14 @@ describe('swapExercise', () => {
     expect(updateCall!.filters).toEqual([{ column: 'id', value: ['ex-row-1'] }])
   })
 
-  it('mesocycle scope finds matching-slot rows in the current and later weeks by position', async () => {
-    laterRows = [{ id: 'ex-row-1' }, { id: 'ex-row-2' }, { id: 'ex-row-3' }]
+  it('mesocycle scope finds matching-slot rows in the current and later weeks by exercise', async () => {
+    laterRows = [
+      dayRow('ex-row-1', 2),
+      dayRow('other-exercise', 3, { exercise_id: 'exercise-row' }),
+      // The order of this week is different: the exercise is the link.
+      dayRow('ex-row-2', 3, { order_index: 0 }),
+      dayRow('ex-row-3', 4),
+    ]
 
     const workouts = useWorkoutsStore()
     const { error } = await workouts.swapExercise({
@@ -141,7 +159,6 @@ describe('swapExercise', () => {
     expect(bulkSelectCall.table).toBe('mesocycle_workout_exercises')
     expect(bulkSelectCall.op).toBe('select')
     expect(bulkSelectCall.filters).toEqual([
-      { column: 'order_index', value: 2 },
       { column: 'mesocycle_workouts.day_number', value: 1 },
       { column: 'mesocycle_workouts.mesocycle_weeks.mesocycle_id', value: 'meso-1' },
       { column: 'mesocycle_workouts.mesocycle_weeks.week_number', value: 2 },
@@ -170,7 +187,6 @@ describe('swapExercise', () => {
 
     expect(error).toBeInstanceOf(Error)
     expect(calls.map((c) => ({ table: c.table, op: c.op }))).toEqual([
-      { table: 'mesocycle_workout_exercises', op: 'select' },
       { table: 'workout_sets', op: 'delete' },
     ])
   })

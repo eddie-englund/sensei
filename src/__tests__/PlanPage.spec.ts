@@ -38,6 +38,7 @@ async function mountPlan({ isAdmin }: { isAdmin: boolean }) {
     routes: [
       { path: '/mesocycles/plan', name: '/mesocycles/plan', component: PlanPage },
       { path: '/mesocycles/build', name: '/mesocycles/build', component: { template: '<div />' } },
+      { path: '/mesocycles/edit', name: '/mesocycles/edit', component: { template: '<div />' } },
       {
         path: '/mesocycles/rep-ranges',
         name: '/mesocycles/rep-ranges',
@@ -155,5 +156,48 @@ describe('mesocycles/plan.vue rep ranges', () => {
     expect(user.body.find('[aria-label^="Edit the rep ranges of the template"]').exists()).toBe(
       false,
     )
+  })
+})
+
+describe('mesocycles/plan.vue edit', () => {
+  it('opens the editor of the mesocycle in progress', async () => {
+    const { wrapper, router } = await mountPlan({ isAdmin: false })
+    const store = useMesocyclesStore()
+    expect(wrapper.text()).not.toContain('In progress')
+
+    store.mesocycles = [{ ...MESOCYCLES[0]!, is_active: true }, MESOCYCLES[1]!]
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Add, swap, or remove exercises'))!
+      .trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/mesocycles/edit?mesocycle=meso-1')
+  })
+
+  it('lets a coach manage only the templates that the coach made', async () => {
+    const { wrapper, router, body } = await mountPlan({ isAdmin: true })
+    vi.spyOn(useMesocyclesStore(), 'fetchTemplateHolders').mockResolvedValue({
+      holders: [],
+      error: null,
+    })
+    expect(wrapper.findAll('button[aria-label^="Manage the template"]')).toHaveLength(1)
+
+    await wrapper.find('button[aria-label="Manage the template Winter template"]').trigger('click')
+    await flushPromises()
+    expect(body.text()).toContain('No person uses this template now.')
+
+    await body
+      .findAll('button')
+      .find((button) => button.text() === 'Edit exercises')!
+      .trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/mesocycles/edit?template=template-1')
+  })
+
+  it('shows no manage control to a user who is not a coach', async () => {
+    const { wrapper } = await mountPlan({ isAdmin: false })
+    expect(wrapper.find('button[aria-label^="Manage the template"]').exists()).toBe(false)
   })
 })

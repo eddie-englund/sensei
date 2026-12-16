@@ -64,19 +64,32 @@ vi.mock('@/utils/supabase', () => {
   return { supabase: { from: (table: string) => createChain(table) } }
 })
 
+/** A row of the day, as the query for the later weeks returns it. */
+function dayRow(id: string, week: number, extra: Row = {}): Row {
+  return {
+    id,
+    exercise_id: 'exercise-bench',
+    order_index: 2,
+    target_sets: 3,
+    mesocycle_workouts: { mesocycle_weeks: { week_number: week } },
+    ...extra,
+  }
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
   calls = []
   failTable = null
   currentRow = {
     id: 'exercise-1',
+    exercise_id: 'exercise-bench',
     order_index: 2,
     mesocycle_workouts: {
       day_number: 1,
       mesocycle_weeks: { week_number: 2, mesocycle_id: 'meso-1' },
     },
   }
-  laterRows = [{ id: 'exercise-1', target_sets: 3 }]
+  laterRows = [dayRow('exercise-1', 2)]
 })
 
 describe('addSet', () => {
@@ -99,9 +112,9 @@ describe('addSet', () => {
 
   it('increments target_sets on every matching-slot row in the current and later weeks', async () => {
     laterRows = [
-      { id: 'exercise-1', target_sets: 3 },
-      { id: 'exercise-2', target_sets: 3 },
-      { id: 'exercise-3', target_sets: 2 },
+      dayRow('exercise-1', 2),
+      dayRow('exercise-2', 3),
+      dayRow('exercise-3', 4, { target_sets: 2 }),
     ]
 
     const workouts = useWorkoutsStore()
@@ -133,15 +146,15 @@ describe('addSet', () => {
     ])
   })
 
-  it('finds later weeks by position: order_index, day_number, mesocycle_id, week_number >= current', async () => {
+  it('finds later weeks by day_number, mesocycle_id, week_number >= current', async () => {
     const workouts = useWorkoutsStore()
     await workouts.addSet('exercise-1', 3)
 
     const bulkSelectCall = calls.find(
-      (c) => c.op === 'select' && c.filters.some((f) => f.column === 'order_index'),
+      (c) =>
+        c.op === 'select' && c.filters.some((f) => f.column === 'mesocycle_workouts.day_number'),
     )
     expect(bulkSelectCall?.filters).toEqual([
-      { column: 'order_index', value: 2 },
       { column: 'mesocycle_workouts.day_number', value: 1 },
       { column: 'mesocycle_workouts.mesocycle_weeks.mesocycle_id', value: 'meso-1' },
       { column: 'mesocycle_workouts.mesocycle_weeks.week_number', value: 2 },

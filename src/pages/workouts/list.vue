@@ -7,6 +7,7 @@ import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import MesocycleLengthSheet from '@/components/MesocycleLengthSheet.vue'
 import MesocycleActionsSheet from '@/components/MesocycleActionsSheet.vue'
+import CoachUpdateSheet from '@/components/CoachUpdateSheet.vue'
 
 const router = useRouter()
 const workouts = useWorkoutsStore()
@@ -93,6 +94,7 @@ function goToWorkout(id: string) {
       @edit-length="lengthSheetOpen = true"
     />
     <MesocycleLengthSheet v-model:open="lengthSheetOpen" />
+    <CoachUpdateSheet :mesocycle-id="loading ? null : (workouts.activeMesocycle?.id ?? null)" />
 
     <main class="flex flex-1 flex-col gap-7 px-5 py-4">
       <p v-if="loading" class="text-sm text-mist">Loading…</p>

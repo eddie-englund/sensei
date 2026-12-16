@@ -54,4 +54,18 @@ describe('resolveRedirect', () => {
     })
     expect(result).toBeUndefined()
   })
+
+  it('lets only admins edit a template, but lets all users edit a mesocycle', () => {
+    const editRoute = (query: Record<string, string>) =>
+      ({ name: '/mesocycles/edit', query }) as unknown as RouteLocationNormalized
+    const user = { isAuthenticated: true, isAdmin: false }
+
+    expect(resolveRedirect(editRoute({ template: 'template-1' }), user)).toEqual({
+      name: '/mesocycles/plan',
+    })
+    expect(
+      resolveRedirect(editRoute({ template: 'template-1' }), { ...user, isAdmin: true }),
+    ).toBeUndefined()
+    expect(resolveRedirect(editRoute({ mesocycle: 'meso-1' }), user)).toBeUndefined()
+  })
 })
