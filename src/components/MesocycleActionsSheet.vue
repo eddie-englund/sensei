@@ -36,6 +36,12 @@ function chooseEditLength() {
   emit('edit-length')
 }
 
+function chooseEditExercises() {
+  if (!workouts.activeMesocycle) return
+  close()
+  router.push({ name: '/mesocycles/edit', query: { mesocycle: workouts.activeMesocycle.id } })
+}
+
 function confirmEndFirst() {
   showEndConfirm.value = false
   showEndConfirmFinal.value = true
@@ -63,6 +69,10 @@ async function confirmEndFinal() {
 <template>
   <AppBottomSheet v-model:open="open">
     <AppSheetHeader title="Mesocycle options" @close="close" />
+
+    <AppSheetAction :disabled="!workouts.activeMesocycle" @click="chooseEditExercises">
+      Edit exercises
+    </AppSheetAction>
 
     <AppSheetAction v-if="showEditLength" @click="chooseEditLength">
       Edit mesocycle length

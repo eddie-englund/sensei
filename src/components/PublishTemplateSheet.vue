@@ -120,8 +120,8 @@ async function confirmRemove() {
       </div>
 
       <p class="text-sm leading-relaxed text-mist">
-        All users can start a mesocycle from this template. Changes to your mesocycle do not change
-        the template.
+        All users can start a mesocycle from this template. When you edit your mesocycle, you can
+        send the changes to the template and to the people who use it.
       </p>
 
       <p v-if="errorMessage" role="alert" class="text-sm text-ember">{{ errorMessage }}</p>
@@ -133,7 +133,7 @@ async function confirmRemove() {
       <AppConfirmDialog
         :open="confirmRemoveOpen"
         title="Remove template?"
-        :message="`${template?.name ?? 'This template'} will go away for all users. Mesocycles that were started from it stay.`"
+        :message="`${template?.name ?? 'This template'} will go away for all users. Mesocycles that were started from it stay, but you cannot send changes to them after this.`"
         confirm-label="Remove"
         danger
         @confirm="confirmRemove"

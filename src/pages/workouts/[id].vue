@@ -19,6 +19,12 @@ import RemoveSetScopeSheet from '@/components/RemoveSetScopeSheet.vue'
 import FeedbackSheet from '@/components/FeedbackSheet.vue'
 import AdjustmentSheet from '@/components/AdjustmentSheet.vue'
 import AppBadge from '@/components/AppBadge.vue'
+import AddToWorkoutSheet, { type AddScope } from '@/components/AddToWorkoutSheet.vue'
+import RemoveExerciseSheet from '@/components/RemoveExerciseSheet.vue'
+import CoachUpdateSheet from '@/components/CoachUpdateSheet.vue'
+import PushEditsSheet from '@/components/PushEditsSheet.vue'
+import { useMesocyclesStore, type MesocycleTemplate } from '@/stores/mesocycles'
+import type { PlanEdit } from '@/utils/planEdits'
 import { useFeedbackStore, type Adjustment } from '@/stores/feedback'
 import { useWorkoutFeedback } from '@/composables/useWorkoutFeedback'
 import { REASON_TEXT } from '@/utils/progression/labels'
@@ -38,6 +44,7 @@ import {
 const route = useRoute('/workouts/[id]')
 const router = useRouter()
 const workouts = useWorkoutsStore()
+const mesocycles = useMesocyclesStore()
 
 const detail = ref<WorkoutDetail | null>(null)
 const loading = ref(true)
@@ -182,14 +189,24 @@ async function refreshCompletionState(workoutId: string) {
   }
 }
 
-async function load() {
-  loading.value = true
+/** Loads the workout. `quiet` keeps the page and the typed values on the screen. */
+async function load({ quiet = false } = {}) {
+  const typed = quiet ? { ...draft } : {}
+  if (!quiet) loading.value = true
   nextWorkoutId.value = null
   mesocycleComplete.value = false
   firstSetWeightDraft.value = null // cancel any pending cross-fill from before this reload
 
   detail.value = await workouts.fetchWorkoutDetail(route.params.id as string)
-  if (detail.value) seedDraft(detail.value)
+  if (detail.value) {
+    seedDraft(detail.value)
+    for (const exercise of detail.value.exercises) {
+      for (const set of exercise.sets) {
+        const key = draftKey(exercise.id, set.setNumber)
+        if (set.completedAt === null && typed[key]) draft[key] = typed[key]
+      }
+    }
+  }
   await Promise.all([feedback.load(), loadRepGuidelines()])
 
   if (detail.value?.complete) {
@@ -199,8 +216,11 @@ async function load() {
   loading.value = false
 }
 
-onMounted(load)
-watch(() => route.params.id, load)
+onMounted(() => load())
+watch(
+  () => route.params.id,
+  () => load(),
+)
 
 watch(firstSetWeightDraftDebounced, (snapshot) => {
   if (!snapshot) return
@@ -630,6 +650,86 @@ function onChooseSwap() {
   swapSheetOpen.value = true
 }
 
+const addSheetOpen = ref(false)
+const removeSheetOpen = ref(false)
+const editBusy = ref(false)
+const editError = ref('')
+const pushTemplate = ref<MesocycleTemplate | null>(null)
+const pushOpen = ref(false)
+const pushEditsList = ref<PlanEdit[]>([])
+
+/** A coach can send a change of the later weeks to the people who use the same template. */
+async function offerPush(edits: PlanEdit[]) {
+  pushTemplate.value = await mesocycles.findOwnTemplate(detail.value?.templateId)
+  if (!pushTemplate.value) return
+  pushEditsList.value = edits
+  pushOpen.value = true
+}
+
+/** The same exercise can be in a workout two times: 2 is the second one. */
+function occurrenceOf(exercise: ExerciseDetail) {
+  const list = detail.value?.exercises ?? []
+  const before = list.slice(0, list.findIndex((item) => item.id === exercise.id) + 1)
+  return before.filter((item) => item.exerciseId === exercise.exerciseId).length
+}
+
+async function editWorkout(edit: PlanEdit, scope: AddScope): Promise<boolean> {
+  if (!detail.value || editBusy.value) return false
+  editBusy.value = true
+  editError.value = ''
+  const { error } = await mesocycles.editMesocycle({
+    mesocycleId: detail.value.mesocycleId,
+    edits: [edit],
+    workoutId: detail.value.id,
+    scope,
+  })
+  editBusy.value = false
+  if (error) {
+    editError.value = error.message || 'Could not change the workout. Try again.'
+    return false
+  }
+  await load({ quiet: true })
+  return true
+}
+
+function openAddExercise() {
+  editError.value = ''
+  addSheetOpen.value = true
+}
+
+function openRemoveExercise() {
+  editError.value = ''
+  removeSheetOpen.value = true
+}
+
+async function onAddExercise(input: { exerciseId: string; sets: number; scope: AddScope }) {
+  if (!detail.value) return
+  const edit: PlanEdit = {
+    op: 'add',
+    day: detail.value.dayNumber,
+    exercise_id: input.exerciseId,
+    sets: input.sets,
+    after: detail.value.exercises[detail.value.exercises.length - 1]?.exerciseId ?? null,
+  }
+  if (!(await editWorkout(edit, input.scope))) return
+  addSheetOpen.value = false
+  if (input.scope === 'workout_and_later') await offerPush([edit])
+}
+
+async function onRemoveExercise(scope: AddScope) {
+  const exercise = actionsSheetExercise.value
+  if (!detail.value || !exercise) return
+  const edit: PlanEdit = {
+    op: 'remove',
+    day: detail.value.dayNumber,
+    exercise_id: exercise.exerciseId,
+    occurrence: occurrenceOf(exercise),
+  }
+  if (!(await editWorkout(edit, scope))) return
+  removeSheetOpen.value = false
+  if (scope === 'workout_and_later') await offerPush([edit])
+}
+
 function onChooseFeedback() {
   if (actionsSheetExercise.value) feedback.openFor(actionsSheetExercise.value)
 }
@@ -642,7 +742,14 @@ async function onSwap({
   scope: 'week' | 'mesocycle' | 'later'
 }) {
   const exercise = actionsSheetExercise.value
-  if (!exercise) return
+  if (!exercise || !detail.value) return
+  const edit: PlanEdit = {
+    op: 'swap',
+    day: detail.value.dayNumber,
+    exercise_id: exercise.exerciseId,
+    new_exercise_id: newExerciseId,
+    occurrence: occurrenceOf(exercise),
+  }
 
   const { error, swappedRowIds } = await workouts.swapExercise({
     mesocycleWorkoutExerciseId: exercise.id,
@@ -655,8 +762,11 @@ async function onSwap({
   // not carry over to the new one.
   if (scope !== 'week') await feedbackStore.releaseAdjustments(swappedRowIds ?? [])
 
+  // The app recommended this swap because of the pain of one person: do not offer it to others.
+  const isPersonal = swapRecommendation.value !== null
   swapRecommendation.value = null
   await load()
+  if (scope === 'mesocycle' && !isPersonal) await offerPush([edit])
 }
 
 async function onSaveNote({ content, pinned }: { content: string; pinned: boolean }) {
@@ -766,8 +876,40 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
       @view-history="onViewHistory"
       @rep-range="openRepRange(actionsSheetExercise)"
       @swap="onChooseSwap"
+      :removable="!detail?.complete && (detail?.exercises.length ?? 0) > 1"
       @feedback="onChooseFeedback"
+      @remove="openRemoveExercise"
     />
+    <RemoveExerciseSheet
+      v-if="actionsSheetExercise && detail"
+      v-model:open="removeSheetOpen"
+      :exercise-name="actionsSheetExercise.name"
+      :has-logged-sets="actionsSheetExercise.sets.some((set) => set.completedAt !== null)"
+      :is-last-week="detail.isDeload"
+      :busy="editBusy"
+      :error-message="editError"
+      @remove="onRemoveExercise"
+    />
+    <AddToWorkoutSheet
+      v-if="detail"
+      v-model:open="addSheetOpen"
+      :workout-name="detail.name"
+      :present-exercise-ids="detail.exercises.map((exercise) => exercise.exerciseId)"
+      :is-last-week="detail.isDeload"
+      :busy="editBusy"
+      :error-message="editError"
+      @add="onAddExercise"
+    />
+    <PushEditsSheet
+      v-if="pushTemplate && detail"
+      v-model:open="pushOpen"
+      :template-id="pushTemplate.id"
+      :template-name="pushTemplate.name"
+      :edits="pushEditsList"
+      :saved-mesocycle-id="detail.mesocycleId"
+      :day-names="{ [detail.dayNumber]: detail.name }"
+    />
+    <CoachUpdateSheet :mesocycle-id="detail?.mesocycleId ?? null" />
     <ExerciseSwapSheet
       v-if="actionsSheetExercise"
       v-model:open="swapSheetOpen"
@@ -1244,6 +1386,15 @@ async function onSaveNote({ content, pinned }: { content: string; pinned: boolea
             + Add set
           </AppButton>
         </article>
+
+        <button
+          v-if="!detail.complete"
+          type="button"
+          class="flex min-h-14 items-center justify-center rounded-2xl border border-dashed border-line text-sm font-semibold text-mist outline-none transition-colors hover:border-volt/60 hover:text-volt focus-visible:ring-2 focus-visible:ring-volt/50"
+          @click="openAddExercise"
+        >
+          + Add exercise
+        </button>
 
         <div
           v-if="nextWorkoutId || mesocycleComplete"

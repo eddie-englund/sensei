@@ -46,7 +46,10 @@ vi.mock('@/utils/supabase', () => {
         return chain
       },
       order: () => chain,
-      in: () => chain,
+      in: (column: string, value: unknown) => {
+        filters.push({ column, value })
+        return chain
+      },
       update: (payload: Row) => {
         updatePayload = payload
         return chain
@@ -81,22 +84,25 @@ vi.mock('@/utils/supabase', () => {
         }
 
         // template lookups
-        if (
-          table === 'mesocycle_weeks' &&
-          hasSingle &&
-          filters.some((f) => f.column === 'week_number')
-        ) {
-          resolve({ data: { id: 'week-1' }, error: null })
-          return
-        }
         if (table === 'mesocycle_workouts' && !insertedRows.length && filters.length) {
           resolve({
             data: [
               {
+                mesocycle_week_id: 'week-1',
                 day_number: 1,
                 name: 'Day 1',
                 mesocycle_workout_exercises: [
                   { exercise_id: 'exercise-1', order_index: 0, target_sets: 3 },
+                ],
+              },
+              // The last week: one exercise got more sets, one was added later.
+              {
+                mesocycle_week_id: 'week-2',
+                day_number: 1,
+                name: 'Day 1',
+                mesocycle_workout_exercises: [
+                  { exercise_id: 'exercise-1', order_index: 0, target_sets: 5 },
+                  { exercise_id: 'exercise-added', order_index: 1, target_sets: 2 },
                 ],
               },
             ],
@@ -174,8 +180,12 @@ describe('updateMesocycleLength', () => {
     expect(insertedWorkouts.every((w) => w.day_number === 1 && w.name === 'Day 1')).toBe(true)
 
     const insertedExercises = inserts['mesocycle_workout_exercises']!
-    expect(insertedExercises).toHaveLength(2)
-    expect(insertedExercises.every((e) => e.exercise_id === 'exercise-1')).toBe(true)
+    // The newest exercises, with the set counts of week 1.
+    expect(insertedExercises).toHaveLength(4)
+    expect(insertedExercises.slice(0, 2)).toMatchObject([
+      { exercise_id: 'exercise-1', order_index: 0, target_sets: 3 },
+      { exercise_id: 'exercise-added', order_index: 1, target_sets: 2 },
+    ])
   })
 
   it('shortening deletes trailing weeks and re-flags the new last week as deload', async () => {

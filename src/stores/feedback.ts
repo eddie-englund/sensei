@@ -167,20 +167,32 @@ async function fetchMesocycleRows(mesocycleId: string): Promise<MesocycleRow[]> 
   })
 }
 
+/** The same exercise can be on a day two times. 0 is the first one. */
+function occurrenceOf(rows: MesocycleRow[], row: MesocycleRow) {
+  return rows.filter(
+    (candidate) =>
+      candidate.weekNumber === row.weekNumber &&
+      candidate.dayNumber === row.dayNumber &&
+      candidate.exerciseId === row.exerciseId &&
+      candidate.orderIndex < row.orderIndex,
+  ).length
+}
+
 /**
- * Rows of the same slot (day + position) in training weeks from `fromWeek` on,
- * as long as they still hold the same exercise. A swapped week is not changed
- * by feedback about a different exercise.
+ * Rows of the same slot (day + exercise) in training weeks from `fromWeek` on.
+ * The position can be different: an edit changes only the open days. A swapped
+ * week is not changed by feedback about a different exercise.
  */
 function slotRowsFrom(rows: MesocycleRow[], slot: MesocycleRow, fromWeek: number) {
+  const occurrence = occurrenceOf(rows, slot)
   return rows
     .filter(
       (row) =>
         !row.isDeload &&
         row.weekNumber >= fromWeek &&
         row.dayNumber === slot.dayNumber &&
-        row.orderIndex === slot.orderIndex &&
-        row.exerciseId === slot.exerciseId,
+        row.exerciseId === slot.exerciseId &&
+        occurrenceOf(rows, row) === occurrence,
     )
     .sort(byPosition)
 }

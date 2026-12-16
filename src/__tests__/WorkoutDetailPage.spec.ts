@@ -4,6 +4,8 @@ import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import WorkoutDetailPage from '../pages/workouts/[id].vue'
 import { useWorkoutsStore } from '../stores/workouts'
+import { useMesocyclesStore, type MesocycleTemplate } from '../stores/mesocycles'
+import PushEditsSheet from '../components/PushEditsSheet.vue'
 import { useExercisesStore } from '../stores/exercises'
 import type { WorkoutDetail } from '../stores/workouts'
 import { useFeedbackStore, type WorkoutFeedback } from '../stores/feedback'
@@ -139,6 +141,17 @@ async function mountPage(
       repGuidelines.exerciseRanges = next
       return { error: null }
     })
+  const mesocycles = useMesocyclesStore(pinia)
+  vi.spyOn(mesocycles, 'fetchCoachUpdates').mockResolvedValue([])
+  const findTemplateSpy = vi.spyOn(mesocycles, 'findOwnTemplate').mockResolvedValue(null)
+  vi.spyOn(mesocycles, 'fetchTemplateHolders').mockResolvedValue({ holders: [], error: null })
+  vi.spyOn(mesocycles, 'pushEdits').mockResolvedValue({
+    result: { template_days: 1, people: [] },
+    error: null,
+  })
+  const editMesocycleSpy = vi
+    .spyOn(mesocycles, 'editMesocycle')
+    .mockResolvedValue({ result: { days: [], applied: [0], skipped: [] }, error: null })
   const workouts = useWorkoutsStore(pinia)
   vi.spyOn(workouts, 'fetchWorkoutDetail').mockResolvedValue(detail)
   const addSetSpy = vi.spyOn(workouts, 'addSet').mockResolvedValue({ targetSets: 3, error: null })
@@ -198,6 +211,8 @@ async function mountPage(
     setSetMarkerSpy,
     saveRepRangeSpy,
     clearRepRangeSpy,
+    findTemplateSpy,
+    editMesocycleSpy,
   }
 }
 
@@ -1214,5 +1229,115 @@ describe('workout detail page — supersets', () => {
 
     expect(addSetSpy.mock.calls.map((call) => call[0])).toEqual(['exercise-1', 'exercise-2'])
     expect(superset.text()).toContain('Round 3')
+  })
+})
+
+describe('workout detail page — add and remove an exercise', () => {
+  const TEMPLATE: MesocycleTemplate = {
+    id: 'template-1',
+    name: 'Coach block',
+    description: null,
+    source_mesocycle_id: null,
+    created_by: 'coach-1',
+  }
+
+  function twoExercises(): WorkoutDetail {
+    const detail = detailFor(false)
+    detail.exercises.push({
+      ...detailFor(false).exercises[0]!,
+      id: 'exercise-2',
+      exerciseId: 'ex-row',
+      name: 'Cable Row',
+      orderIndex: 1,
+    })
+    return detail
+  }
+
+  function bodyButton(text: string) {
+    return body.findAll('button').find((button) => button.text() === text)!
+  }
+
+  async function addSquat(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper']) {
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '+ Add exercise')!
+      .trigger('click')
+    await bodyButton('Select exercise').trigger('click')
+    await bodyButton('Squat').trigger('click')
+    await bodyButton('Add to workout').trigger('click')
+    await flushPromises()
+  }
+
+  it('adds an exercise after the last one and keeps the typed values', async () => {
+    const { wrapper, editMesocycleSpy } = await mountPage(detailFor(false))
+    await wrapper.find('input[placeholder="Weight"]').setValue('42')
+
+    await addSquat(wrapper)
+
+    expect(editMesocycleSpy).toHaveBeenCalledWith({
+      mesocycleId: 'mesocycle-1',
+      edits: [{ op: 'add', day: 1, exercise_id: 'ex-squat', sets: 2, after: 'ex-bench' }],
+      workoutId: 'workout-1',
+      scope: 'workout_and_later',
+    })
+    expect(wrapper.find<HTMLInputElement>('input[placeholder="Weight"]').element.value).toBe('42')
+    expect(body.text()).not.toContain('Send to others?')
+  })
+
+  it('offers the coach to send the added exercise to others', async () => {
+    const { wrapper, findTemplateSpy } = await mountPage({
+      ...detailFor(false),
+      templateId: 'template-1',
+    })
+    findTemplateSpy.mockResolvedValue(TEMPLATE)
+
+    await addSquat(wrapper)
+
+    expect(findTemplateSpy).toHaveBeenCalledWith('template-1')
+    expect(wrapper.findComponent(PushEditsSheet).props()).toMatchObject({
+      open: true,
+      savedMesocycleId: 'mesocycle-1',
+      edits: [{ op: 'add', exercise_id: 'ex-squat' }],
+    })
+  })
+
+  it('shows the error in the sheet when the exercise cannot be added', async () => {
+    const { wrapper, editMesocycleSpy } = await mountPage(detailFor(false))
+    editMesocycleSpy.mockResolvedValue({ result: null, error: new Error('No connection') })
+
+    await addSquat(wrapper)
+
+    expect(body.text()).toContain('No connection')
+    expect(bodyButton('Add to workout').exists()).toBe(true)
+  })
+
+  it('removes an exercise from this week only, without a push', async () => {
+    const { wrapper, editMesocycleSpy, findTemplateSpy } = await mountPage(twoExercises())
+
+    await wrapper.findAll('[aria-label="Exercise options"]')[1]!.trigger('click')
+    await bodyButton('Remove exercise').trigger('click')
+    await bodyButton('Remove from this week only').trigger('click')
+    await flushPromises()
+
+    expect(editMesocycleSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        edits: [{ op: 'remove', day: 1, exercise_id: 'ex-row', occurrence: 1 }],
+        scope: 'workout',
+      }),
+    )
+    expect(findTemplateSpy).not.toHaveBeenCalled()
+  })
+
+  it('does not offer to remove the only exercise', async () => {
+    const { wrapper } = await mountPage(detailFor(false))
+    await wrapper.find('[aria-label="Exercise options"]').trigger('click')
+
+    expect(bodyButton('Swap exercise').exists()).toBe(true)
+    expect(bodyButton('Remove exercise')).toBeUndefined()
+  })
+
+  it('does not offer to add an exercise to a completed workout', async () => {
+    const { wrapper } = await mountPage(detailFor(true))
+    expect(wrapper.text()).not.toContain('+ Add exercise')
   })
 })

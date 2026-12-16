@@ -289,6 +289,7 @@ export async function mockWorkoutsApi(page: Page) {
         route.fulfill({
           json: {
             id: rowId,
+            exercise_id: EXERCISE_ID,
             order_index: 0,
             mesocycle_workouts: {
               day_number: workout.dayNumber,
@@ -310,7 +311,15 @@ export async function mockWorkoutsApi(page: Page) {
       const matches = Object.values(WORKOUTS)
         .filter((workout) => workout.dayNumber === dayNumber)
         .filter((workout) => WEEKS[workout.weekId]!.weekNumber >= minWeekNumber)
-        .map((workout) => ({ id: `${workout.id}-ex1`, target_sets: 1 }))
+        .map((workout) => ({
+          id: `${workout.id}-ex1`,
+          exercise_id: EXERCISE_ID,
+          order_index: 0,
+          target_sets: 1,
+          mesocycle_workouts: {
+            mesocycle_weeks: { week_number: WEEKS[workout.weekId]!.weekNumber },
+          },
+        }))
       route.fulfill({ json: matches })
       return
     }
@@ -341,7 +350,13 @@ export async function mockWorkoutsApi(page: Page) {
 
     route.fulfill({
       json: workout
-        ? [{ order_index: 0, workout_sets: workout.complete ? [loggedSet()] : [] }]
+        ? [
+            {
+              order_index: 0,
+              exercise_id: EXERCISE_ID,
+              workout_sets: workout.complete ? [loggedSet()] : [],
+            },
+          ]
         : [],
     })
   })
@@ -562,6 +577,7 @@ export async function mockExerciseSwapApi(page: Page) {
         route.fulfill({
           json: {
             id: rowId,
+            exercise_id: swapRowExerciseId[rowId],
             order_index: 0,
             mesocycle_workouts: {
               day_number: workout.dayNumber,
@@ -583,7 +599,15 @@ export async function mockExerciseSwapApi(page: Page) {
       const matches = Object.values(SWAP_WORKOUTS)
         .filter((workout) => workout.dayNumber === dayNumber)
         .filter((workout) => SWAP_WEEKS[workout.weekId]!.weekNumber >= minWeekNumber)
-        .map((workout) => ({ id: swapRowId(workout.id) }))
+        .map((workout) => ({
+          id: swapRowId(workout.id),
+          exercise_id: swapRowExerciseId[swapRowId(workout.id)],
+          order_index: 0,
+          target_sets: 1,
+          mesocycle_workouts: {
+            mesocycle_weeks: { week_number: SWAP_WEEKS[workout.weekId]!.weekNumber },
+          },
+        }))
       route.fulfill({ json: matches })
       return
     }

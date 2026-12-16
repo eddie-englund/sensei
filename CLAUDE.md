@@ -38,6 +38,7 @@ Run lint, format, unit tests and the e2e tests after every change. Add new tests
 pnpm supabase:start   # start the local stack
 pnpm supabase:env     # point .env.local at the local stack
 pnpm supabase:reset   # re-apply migrations and seed data
+pnpm supabase:test    # pgTAP tests of the database functions
 pnpm supabase:stop    # stop the local stack
 ```
 

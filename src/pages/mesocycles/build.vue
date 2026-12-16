@@ -5,6 +5,7 @@ import { supabase } from '@/utils/supabase'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkoutsStore } from '@/stores/workouts'
 import type { SetMarker } from '@/stores/workouts'
+import { withStartingSets } from '@/utils/planStructure'
 import AppButton from '@/components/AppButton.vue'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppConfirmDialog from '@/components/AppConfirmDialog.vue'
@@ -55,6 +56,8 @@ const { muscleGroupOf, setMuscleGroup, setExercise } = useExerciseSlot()
 const name = ref('')
 const weekCount = ref(4)
 const workouts = ref<BuilderWorkout[]>([])
+/** The template that the new mesocycle belongs to. Its coach can push changes to it. */
+const templateId = ref<string | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const errorMessage = ref('')
@@ -194,29 +197,55 @@ async function loadStructure(options: {
     .order('week_number')
 
   const firstWeekId = (sourceWeeks ?? [])[0]?.id as string | undefined
+  const lastWeekId = (sourceWeeks ?? [])[(sourceWeeks ?? []).length - 1]?.id as string | undefined
 
-  if (!firstWeekId) {
+  if (!firstWeekId || !lastWeekId) {
     return { weekCount: (sourceWeeks ?? []).length, workouts: [], exerciseRows: [] }
   }
 
-  const { data: sourceWorkouts } = await supabase
-    .from(options.workoutsTable)
-    .select('*')
-    .eq(options.workoutsParentColumn, firstWeekId)
-    .order('day_number')
+  async function loadWeek(weekId: string) {
+    const { data: weekWorkouts } = await supabase
+      .from(options.workoutsTable)
+      .select('*')
+      .eq(options.workoutsParentColumn, weekId)
+      .order('day_number')
 
-  const workoutIds = (sourceWorkouts ?? []).map((workout: SourceRow) => workout.id as string)
+    const { data: weekExercises } = await supabase
+      .from(options.exercisesTable)
+      .select('*')
+      .in(
+        options.exercisesParentColumn,
+        (weekWorkouts ?? []).map((workout: SourceRow) => workout.id as string),
+      )
+      .order('order_index')
 
-  const { data: sourceExercises } = await supabase
-    .from(options.exercisesTable)
-    .select('*')
-    .in(options.exercisesParentColumn, workoutIds)
-    .order('order_index')
+    return {
+      workouts: (weekWorkouts ?? []) as SourceRow[],
+      exercises: (weekExercises ?? []) as (SourceRow & {
+        exercise_id: string
+        target_sets: number
+      })[],
+    }
+  }
 
-  const loadedWorkouts = (sourceWorkouts ?? []).map((workout: SourceRow) => {
-    const exercises: BuilderExercise[] = (sourceExercises ?? [])
-      .filter((exercise: SourceRow) => exercise[options.exercisesParentColumn] === workout.id)
-      .map((exercise: SourceRow) => ({
+  // The last week has the newest exercises, week 1 has the starting set counts.
+  const lastWeek = await loadWeek(lastWeekId)
+  const firstWeek = firstWeekId === lastWeekId ? lastWeek : await loadWeek(firstWeekId)
+  const sourceWorkouts = lastWeek.workouts
+  const sourceExercises = sourceWorkouts.flatMap((workout) => {
+    const firstWorkout = firstWeek.workouts.find(
+      (candidate) => candidate.day_number === workout.day_number,
+    )
+    return withStartingSets(
+      lastWeek.exercises.filter((row) => row[options.exercisesParentColumn] === workout.id),
+      firstWeek.exercises.filter((row) => row[options.exercisesParentColumn] === firstWorkout?.id),
+    )
+  })
+
+  const loadedWorkouts = sourceWorkouts.map((workout) => {
+    const exercises: BuilderExercise[] = sourceExercises
+      .filter((exercise) => exercise[options.exercisesParentColumn] === workout.id)
+      .map((exercise) => ({
         key: crypto.randomUUID(),
         muscleGroup: muscleGroupOf(exercise.exercise_id as string) ?? null,
         exerciseId: exercise.exercise_id as string,
@@ -233,23 +262,24 @@ async function loadStructure(options: {
   return {
     weekCount: (sourceWeeks ?? []).length,
     workouts: loadedWorkouts,
-    exerciseRows: sourceExercises ?? [],
+    exerciseRows: sourceExercises,
   }
 }
 
-async function loadFromTemplate(templateId: string) {
+async function loadFromTemplate(sourceId: string) {
   const { data: template } = await supabase
     .from('mesocycle_templates')
     .select('name')
-    .eq('id', templateId)
+    .eq('id', sourceId)
     .single()
 
   name.value = template?.name ?? ''
+  templateId.value = sourceId
 
   const result = await loadStructure({
     weeksTable: 'mesocycle_template_weeks',
     weeksParentColumn: 'mesocycle_template_id',
-    parentId: templateId,
+    parentId: sourceId,
     workoutsTable: 'mesocycle_template_workouts',
     workoutsParentColumn: 'mesocycle_template_week_id',
     exercisesTable: 'mesocycle_template_workout_exercises',
@@ -266,11 +296,12 @@ async function loadFromTemplate(templateId: string) {
 async function loadFromClone(mesocycleId: string) {
   const { data: source } = await supabase
     .from('mesocycles')
-    .select('name')
+    .select('name, template_id')
     .eq('id', mesocycleId)
     .single()
 
   name.value = source?.name ? `${source.name} copy` : ''
+  templateId.value = (source?.template_id as string | null | undefined) ?? null
 
   const result = await loadStructure({
     weeksTable: 'mesocycle_weeks',
@@ -309,7 +340,7 @@ async function loadFromClone(mesocycleId: string) {
 }
 
 onMounted(async () => {
-  const templateId = route.query.template as string | undefined
+  const sourceTemplateId = route.query.template as string | undefined
   const cloneId = route.query.clone as string | undefined
 
   loading.value = true
@@ -323,8 +354,8 @@ onMounted(async () => {
     await workoutsStore.fetchActiveMesocycleStructure()
   }
 
-  if (templateId) {
-    await loadFromTemplate(templateId)
+  if (sourceTemplateId) {
+    await loadFromTemplate(sourceTemplateId)
   } else if (cloneId) {
     await loadFromClone(cloneId)
   }
@@ -393,6 +424,7 @@ async function persistMesocycle() {
         created_by: auth.user!.id,
         is_active: true,
         cloned_from_id: (route.query.clone as string | undefined) ?? null,
+        template_id: templateId.value,
       })
       .select('id')
       .single()
