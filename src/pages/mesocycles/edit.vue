@@ -12,6 +12,7 @@ import PushEditsSheet from '@/components/PushEditsSheet.vue'
 import RepRangeChip from '@/components/RepRangeChip.vue'
 import RepRangeSheet from '@/components/RepRangeSheet.vue'
 import SetStepper from '@/components/SetStepper.vue'
+import SupersetToggle from '@/components/SupersetToggle.vue'
 import { useDragReorder } from '@/composables/useDragReorder'
 import { useExerciseSlot } from '@/composables/useExerciseSlot'
 import { usePlanEditor, type EditorDay, type EditorRow } from '@/composables/usePlanEditor'
@@ -20,7 +21,11 @@ import { useMesocyclesStore, type MesocycleTemplate } from '@/stores/mesocycles'
 import { useRepGuidelinesStore } from '@/stores/repGuidelines'
 import type { PlanEdit } from '@/utils/planEdits'
 import { DEFAULT_REP_RANGE, formatRepRange } from '@/utils/repGuidelines'
-import { joinSurroundingSuperset, normalizeSupersets } from '@/utils/supersets'
+import {
+  joinSurroundingSuperset,
+  normalizeSupersets,
+  toggleSupersetWithNext,
+} from '@/utils/supersets'
 
 const route = useRoute()
 const router = useRouter()
@@ -130,6 +135,10 @@ function rowChange(day: EditorDay, row: EditorRow): string | null {
 function isLinkedToNext(day: EditorDay, index: number) {
   const key = day.rows[index]?.supersetKey ?? null
   return key !== null && key === day.rows[index + 1]?.supersetKey
+}
+
+function isLinkedToPrevious(day: EditorDay, index: number) {
+  return index > 0 && isLinkedToNext(day, index - 1)
 }
 
 function settleSupersets(day: EditorDay, rowKey: string) {
@@ -299,9 +308,20 @@ onBeforeRouteLeave((to) => {
                 v-for="(row, rowIndex) in day.rows"
                 :key="row.key"
                 :data-reorder-key="row.key"
-                class="flex flex-col gap-2 py-3 first:pt-0"
-                :class="draggingKey === row.key ? 'relative z-10 bg-surface-raised' : ''"
+                :data-superset="row.supersetKey !== null ? '' : undefined"
+                class="relative flex flex-col gap-2 py-3 first:pt-0"
+                :class="draggingKey === row.key ? 'z-10 bg-surface-raised' : ''"
               >
+                <!-- The rail joins the rows of one superset. -->
+                <span
+                  class="absolute -left-2 w-0.5 transition-colors"
+                  :class="[
+                    row.supersetKey !== null ? 'bg-volt' : 'bg-transparent',
+                    isLinkedToPrevious(day, rowIndex) ? '-top-px' : 'top-1.5 rounded-t-full',
+                    isLinkedToNext(day, rowIndex) ? 'bottom-0' : 'bottom-1.5 rounded-b-full',
+                  ]"
+                  aria-hidden="true"
+                />
                 <div class="flex items-center gap-1">
                   <AppButton
                     variant="icon"
@@ -359,13 +379,16 @@ onBeforeRouteLeave((to) => {
                   <AppBadge v-if="rowChange(day, row)" tone="volt" class="animate-pop">
                     {{ rowChange(day, row) }}
                   </AppBadge>
+                  <SupersetToggle
+                    v-if="rowIndex < day.rows.length - 1"
+                    class="ml-auto"
+                    :linked="isLinkedToNext(day, rowIndex)"
+                    @toggle="toggleSupersetWithNext(day.rows, rowIndex)"
+                  />
                 </div>
 
                 <p v-if="duplicate?.key === row.key" class="pl-9 text-sm text-ember" role="alert">
                   {{ duplicate.name }} is already on this day.
-                </p>
-                <p v-if="isLinkedToNext(day, rowIndex)" class="eyebrow pl-9 text-volt">
-                  ↓ Superset
                 </p>
               </div>
             </TransitionGroup>

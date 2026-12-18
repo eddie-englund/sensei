@@ -80,6 +80,69 @@ describe('diffPlanDay', () => {
   })
 })
 
+describe('diffPlanDay with supersets', () => {
+  const LINKED: PlanRow[] = [
+    { exerciseId: 'squat', sets: 3, supersetKey: null },
+    { exerciseId: 'bench', sets: 2, supersetKey: 'a' },
+    { exerciseId: 'row', sets: 4, supersetKey: 'a' },
+    { exerciseId: 'curl', sets: 2, supersetKey: 'a' },
+  ]
+  const rows = (...indexes: number[]): EditedPlanRow[] =>
+    indexes.map((index) => ({ ...LINKED[index]!, from: index }))
+
+  it('finds a new superset', () => {
+    const after = kept(0, 1, 2).map((row, index) => ({
+      ...row,
+      supersetKey: index > 0 ? 'x' : null,
+    }))
+
+    expect(diffPlanDay(1, BEFORE, after)).toEqual([
+      { op: 'supersets', day: 1, groups: [['bench', 'row']] },
+    ])
+  })
+
+  it('finds a removed superset', () => {
+    const after = rows(0, 1, 2, 3).map((row) => ({ ...row, supersetKey: null }))
+
+    expect(diffPlanDay(1, LINKED, after)).toEqual([{ op: 'supersets', day: 1, groups: [] }])
+  })
+
+  it('finds no superset edit for other keys, a set change, a swap, or a removed row', () => {
+    const [squat, bench, , curl] = rows(0, 1, 2, 3)
+    const after = [
+      squat!,
+      { ...bench!, sets: 3, supersetKey: 'other' },
+      { ...curl!, exerciseId: 'dip', supersetKey: 'other' },
+    ]
+
+    expect(diffPlanDay(1, LINKED, after).map((edit) => edit.op)).toEqual(['sets', 'swap', 'remove'])
+  })
+
+  it('puts the superset edit last, with a new exercise in the superset', () => {
+    const [squat, bench, row, curl] = rows(0, 1, 2, 3)
+    const after = [
+      bench!,
+      row!,
+      curl!,
+      { ...squat!, supersetKey: 'b' },
+      { exerciseId: 'dip', sets: 2, from: null, supersetKey: 'b' },
+    ]
+
+    expect(diffPlanDay(1, LINKED, after)).toEqual([
+      { op: 'add', day: 1, exercise_id: 'dip', sets: 2, after: 'squat' },
+      { op: 'order', day: 1, exercise_ids: ['bench', 'row', 'curl', 'squat', 'dip'] },
+      {
+        op: 'supersets',
+        day: 1,
+        groups: [
+          ['bench', 'row', 'curl'],
+          ['squat', 'dip'],
+        ],
+      },
+    ])
+  })
+})
+
 describe('nameEdit and describeChange', () => {
   const nameOf = (id: string) => ({ squat: 'Back Squat', dip: 'Dip' })[id] ?? 'Exercise'
   const dayNameOf = (day: number) => (day === 1 ? 'Push' : undefined)
@@ -108,6 +171,11 @@ describe('nameEdit and describeChange', () => {
       detail: '2 sets fewer · Push',
     })
     expect(line({ op: 'order', day: 1, exercise_ids: [] }).title).toBe('Push')
+    expect(line({ op: 'supersets', day: 1, groups: [] })).toEqual({
+      sign: '∞',
+      title: 'Push',
+      detail: 'New supersets',
+    })
     expect(line({ op: 'rep_range', exercise_id: 'squat', min_reps: 6, max_reps: 10 }).detail).toBe(
       '6–10 reps',
     )
