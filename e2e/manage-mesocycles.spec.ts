@@ -73,6 +73,25 @@ test('a user edits a mesocycle outside of a workout', async ({ page }) => {
   ])
 })
 
+test('a user makes a superset in a mesocycle that is in use', async ({ page }) => {
+  await mockManageApi(page, { isAdmin: false })
+  await page.goto('/mesocycles/edit?mesocycle=meso-manage')
+
+  await page.getByRole('button', { name: 'Add exercise' }).click()
+  await page.getByRole('button', { name: 'Select exercise' }).click()
+  await page.getByRole('button', { name: 'Squat', exact: true }).click()
+  const superset = page.getByRole('button', { name: 'Superset with the next exercise' })
+  await superset.click()
+  await expect(superset).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+
+  await expect(page).toHaveURL(/\/workouts\/list$/)
+  expect(manageState.edits[0]!.p_edits).toEqual([
+    { op: 'add', day: 1, exercise_id: 'ex-squat', sets: 2, after: 'ex-bench' },
+    { op: 'supersets', day: 1, groups: [['ex-bench', 'ex-squat']] },
+  ])
+})
+
 test('unsaved changes are not lost without a question', async ({ page }) => {
   await mockManageApi(page, { isAdmin: false })
   await page.goto('/mesocycles/edit?mesocycle=meso-manage')

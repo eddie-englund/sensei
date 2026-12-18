@@ -2,7 +2,7 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 CREATE SCHEMA plan_test;
-SELECT plan(42);
+SELECT plan(48);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures: one coach, two people, one template of 3 weeks (week 3: deload)
@@ -284,6 +284,54 @@ SELECT is(
     ], 1, current_setting('test.add')::JSONB)).o_rows) AS r),
   'e0000000-0000-0000-0000-00000000000a,e0000000-0000-0000-0000-00000000000b,e0000000-0000-0000-0000-00000000000d',
   'an added exercise does not split a superset');
+
+-- ---------------------------------------------------------------------------
+-- Supersets
+-- ---------------------------------------------------------------------------
+-- "1 1 -": the superset group of each row of the result. p_groups: the group of
+-- each row before the edit, 0 for a row that is done alone.
+CREATE FUNCTION plan_test.superset_result(p_exercises TEXT[], p_groups INT[], p_edit_groups JSONB)
+RETURNS TEXT
+LANGUAGE sql AS $$
+  WITH result AS (
+    SELECT * FROM private.apply_day_edits(
+      (SELECT array_agg(ROW(gen_random_uuid(), ('e0000000-0000-0000-0000-00000000000' || x.letter)::UUID, 2,
+          nullif(p_groups[x.position], 0), true)::private.plan_row ORDER BY x.position)
+        FROM unnest(p_exercises) WITH ORDINALITY AS x(letter, position)),
+      1, jsonb_build_array(jsonb_build_object('op', 'supersets', 'day', 1, 'groups', p_edit_groups)))
+  )
+  SELECT (SELECT string_agg(coalesce(r.superset_group::TEXT, '-'), ' ') FROM unnest(result.o_rows) AS r)
+    || CASE WHEN cardinality(result.o_applied) > 0 THEN '' ELSE ' (no change)' END
+  FROM result;
+$$;
+
+SELECT is(plan_test.superset_result('{a,b,c}', '{0,0,0}',
+  '[["e0000000-0000-0000-0000-00000000000b","e0000000-0000-0000-0000-00000000000c"]]'),
+  '- 1 1', 'the edit makes a superset, also of rows with logged sets');
+SELECT is(plan_test.superset_result('{a,b}', '{1,1}', '[]'), '- -', 'an empty list removes the supersets');
+SELECT is(plan_test.superset_result('{a,b,c}', '{0,3,3}',
+  '[["e0000000-0000-0000-0000-00000000000b","e0000000-0000-0000-0000-00000000000c"]]'),
+  '- 3 3 (no change)', 'the same supersets are no change');
+SELECT is(plan_test.superset_result('{a,c,b}', '{0,0,0}',
+  '[["e0000000-0000-0000-0000-00000000000a","e0000000-0000-0000-0000-00000000000b"]]'),
+  '- - - (no change)', 'rows that are not adjacent make no superset');
+
+-- Alice: week 2 has Face pull, Squat. Week 3 has Bench between them.
+SELECT plan_test.sign_in('a0000000-0000-0000-0000-000000000001');
+SELECT public.edit_mesocycle('10000000-0000-0000-0000-000000000002',
+  '[{"op":"supersets","day":1,"groups":[["e0000000-0000-0000-0000-00000000000d","e0000000-0000-0000-0000-00000000000c"]]}]');
+SELECT throws_ok(
+  $$SELECT public.edit_mesocycle('10000000-0000-0000-0000-000000000002', '[{"op":"supersets","day":1,"groups":["e0000000-0000-0000-0000-00000000000d"]}]')$$,
+  '22023', NULL, 'a superset edit with a group that is no list is refused');
+SELECT plan_test.sign_out();
+SELECT is(
+  (SELECT string_agg(wk.week_number || ':' || substr(e.name, 3), ' ' ORDER BY wk.week_number, we.order_index)
+    FROM public.mesocycle_workout_exercises we
+    JOIN public.exercises e ON e.id = we.exercise_id
+    JOIN public.mesocycle_workouts w ON w.id = we.mesocycle_workout_id
+    JOIN public.mesocycle_weeks wk ON wk.id = w.mesocycle_week_id
+    WHERE wk.mesocycle_id = '10000000-0000-0000-0000-000000000002' AND we.superset_group IS NOT NULL),
+  '2:Face pull 2:Squat', 'the owner makes a superset in each open week where the exercises are adjacent');
 
 SELECT * FROM finish();
 ROLLBACK;

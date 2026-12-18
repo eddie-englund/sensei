@@ -168,6 +168,36 @@ describe('mesocycles/edit.vue', () => {
     expect(router.currentRoute.value.name).toBe('/workouts/list')
   })
 
+  it('makes a superset of an exercise and the next one, and saves it', async () => {
+    const { wrapper, edit } = await mountEdit()
+
+    const toggles = wrapper.findAll('[aria-label="Superset with the next exercise"]')
+    // The last row has no next exercise.
+    expect(toggles).toHaveLength(1)
+    await toggles[0]!.trigger('click')
+
+    expect(toggles[0]!.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('[data-superset]')).toHaveLength(2)
+    await button('Save changes').trigger('click')
+    await flushPromises()
+
+    expect(edit).toHaveBeenCalledWith({
+      mesocycleId: 'meso-1',
+      edits: [{ op: 'supersets', day: 1, groups: [['ex-bench', 'ex-dip']] }],
+    })
+  })
+
+  it('removes the change when the user removes the new superset', async () => {
+    const { wrapper } = await mountEdit()
+
+    const toggle = wrapper.find('[aria-label="Superset with the next exercise"]')
+    await toggle.trigger('click')
+    await toggle.trigger('click')
+
+    expect(wrapper.findAll('[data-superset]')).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('Save changes')
+  })
+
   it('does not save a row without an exercise, and removes the message after a correction', async () => {
     const { wrapper, edit } = await mountEdit()
 

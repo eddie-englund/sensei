@@ -178,22 +178,20 @@ export function usePlanEditor(kind: PlanKind, planId: string) {
       const before = exercises.map((row) => ({
         exerciseId: row.exercise_id,
         sets: row.target_sets,
+        supersetKey: row.superset_group == null ? null : `${dayNumber}:${row.superset_group}`,
       }))
       return {
         dayNumber,
         name: shown.name,
         before,
         openWeeks: open.length,
-        rows: before.map((row, index) => {
-          const group = exercises[index]!.superset_group ?? null
-          return {
-            key: crypto.randomUUID(),
-            exerciseId: row.exerciseId,
-            sets: row.sets,
-            from: index,
-            supersetKey: group === null ? null : `${dayNumber}:${group}`,
-          }
-        }),
+        rows: before.map((row, index) => ({
+          key: crypto.randomUUID(),
+          exerciseId: row.exerciseId,
+          sets: row.sets,
+          from: index,
+          supersetKey: row.supersetKey,
+        })),
       }
     })
     loading.value = false
@@ -226,7 +224,14 @@ export function usePlanEditor(kind: PlanKind, planId: string) {
         day.rows.flatMap((row) =>
           row.exerciseId === null
             ? []
-            : [{ exerciseId: row.exerciseId, sets: row.sets, from: row.from }],
+            : [
+                {
+                  exerciseId: row.exerciseId,
+                  sets: row.sets,
+                  from: row.from,
+                  supersetKey: row.supersetKey,
+                },
+              ],
         ),
       ),
     ),

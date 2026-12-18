@@ -14,6 +14,8 @@ export type PlanEdit =
     }
   | { op: 'sets'; day: number; exercise_id: string; delta: number; occurrence?: number }
   | { op: 'order'; day: number; exercise_ids: string[] }
+  /** All supersets of the day. An exercise that is in no group is done alone. */
+  | { op: 'supersets'; day: number; groups: string[][] }
   | { op: 'rep_range'; exercise_id: string; min_reps: number | null; max_reps: number | null }
 
 /** What a push does to one day: see private.apply_edits_to_mesocycle. */
@@ -41,6 +43,8 @@ export interface EditResult {
 export interface PlanRow {
   exerciseId: string
   sets: number
+  /** Adjacent rows with the same key form a superset. */
+  supersetKey?: string | null
 }
 
 /** One exercise of a day, after the edit. */
@@ -52,6 +56,48 @@ export interface EditedPlanRow extends PlanRow {
 /** The same exercise can be on a day two times. 1 is the first one. */
 function occurrenceOf(rows: PlanRow[], index: number) {
   return rows.slice(0, index + 1).filter((row) => row.exerciseId === rows[index]!.exerciseId).length
+}
+
+/** The supersets of a list: each one holds the positions of its rows. */
+function supersetRuns(rows: PlanRow[]): number[][] {
+  const runs: number[][] = []
+  let start = 0
+  while (start < rows.length) {
+    const key = rows[start]!.supersetKey ?? null
+    let end = start + 1
+    while (key !== null && end < rows.length && rows[end]!.supersetKey === key) end++
+    if (end - start > 1) runs.push(Array.from({ length: end - start }, (_, i) => start + i))
+    start = end
+  }
+  return runs
+}
+
+/**
+ * The supersets of the day after the edit, when the other edits do not make
+ * them. Null: the other edits are sufficient. `source` gives the row in
+ * `before` that each row in `after` continues.
+ */
+function supersetGroupsEdit(
+  before: PlanRow[],
+  after: EditedPlanRow[],
+  source: (number | null)[],
+): string[][] | null {
+  const afterRuns = supersetRuns(after)
+  // The database keeps a superset when a row leaves it: compare the rows that stay.
+  const kept = new Set(source.filter((index) => index !== null))
+  const signature = (runs: (number | null)[][]) =>
+    runs
+      .map((run) => [...run].sort().join(','))
+      .sort()
+      .join('|')
+  const expected = supersetRuns(before)
+    .map((run) => run.filter((index) => kept.has(index)))
+    .filter((run) => run.length > 1)
+  const actual = afterRuns.map((run) => run.map((position) => source[position] ?? null))
+
+  const hasNewRow = actual.some((run) => run.includes(null))
+  if (!hasNewRow && signature(expected) === signature(actual)) return null
+  return afterRuns.map((run) => run.map((position) => after[position]!.exerciseId))
 }
 
 /** The smallest list of edits that changes the day from `before` to `after`. */
@@ -121,6 +167,8 @@ export function diffPlanDay(day: number, before: PlanRow[], after: EditedPlanRow
   const kept = source.filter((index): index is number => index !== null)
   const moved = kept.some((index, position) => position > 0 && index < kept[position - 1]!)
 
+  const groups = supersetGroupsEdit(before, after, source)
+
   return [
     ...sets,
     ...replaced.map((item) => item.edit),
@@ -128,6 +176,8 @@ export function diffPlanDay(day: number, before: PlanRow[], after: EditedPlanRow
     ...(moved
       ? [{ op: 'order' as const, day, exercise_ids: after.map((row) => row.exerciseId) }]
       : []),
+    // The last edit: the rows are in their new places then.
+    ...(groups ? [{ op: 'supersets' as const, day, groups }] : []),
   ]
 }
 
@@ -200,6 +250,8 @@ export function describeChange(change: NamedChange): {
     }
     case 'order':
       return { sign: '↕', title: day || 'Workout', detail: 'New exercise order' }
+    case 'supersets':
+      return { sign: '∞', title: day || 'Workout', detail: 'New supersets' }
     case 'rep_range':
       return {
         sign: '#',
