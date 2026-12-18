@@ -191,7 +191,10 @@ async function mountPage(
 
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/workouts/:id', name: '/workouts/[id]', component: WorkoutDetailPage }],
+    routes: [
+      { path: '/', name: '/', component: { template: '<div />' } },
+      { path: '/workouts/:id', name: '/workouts/[id]', component: WorkoutDetailPage },
+    ],
   })
   router.push('/workouts/workout-1')
   await router.isReady()
@@ -201,6 +204,7 @@ async function mountPage(
 
   return {
     wrapper,
+    router,
     workouts,
     feedback,
     addSetSpy,
@@ -1362,8 +1366,20 @@ describe('workout detail page — inactive mesocycle', () => {
     })
   }
 
+  it('opens the current workout when the URL is of an inactive mesocycle', async () => {
+    const { wrapper, router } = await mountPage({
+      ...detailWithMixedSets(),
+      mesocycleActive: false,
+    })
+
+    expect(router.currentRoute.value.name).toBe('/')
+    expect(wrapper.find('[aria-label="Inactive mesocycle"]').exists()).toBe(false)
+  })
+
   it('shows the workout as read-only', async () => {
-    const { wrapper } = await mountPage({ ...detailWithMixedSets(), mesocycleActive: false })
+    const { wrapper, workouts } = await mountPage(detailWithMixedSets())
+    vi.spyOn(workouts, 'isMesocycleActive').mockResolvedValue(false)
+    await comeBackToTheApp()
 
     expect(wrapper.find('[aria-label="Inactive mesocycle"]').text()).toContain('Block A')
     expect(wrapper.text()).toContain('100 × 8')

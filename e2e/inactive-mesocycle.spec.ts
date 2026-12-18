@@ -57,20 +57,37 @@ test.beforeEach(async ({ page }) => {
   )
 })
 
-test('a workout of a replaced mesocycle is read-only and leads to the current workout', async ({
-  page,
-}) => {
+test('the URL of a workout in a replaced mesocycle opens the current workout', async ({ page }) => {
   await page.goto(`/workouts/${OLD_WORKOUT_ID}`)
 
+  await expect(page).toHaveURL('/workouts/w2d2')
+  await expect(page.getByRole('region', { name: 'Inactive mesocycle' })).toHaveCount(0)
+  await expect(page.getByPlaceholder('Weight').first()).toBeVisible()
+})
+
+test('an open workout becomes read-only when its mesocycle is replaced', async ({ page }) => {
+  await page.goto('/workouts/w2d2')
+  await expect(page.getByPlaceholder('Weight').first()).toBeVisible()
+
+  // The user replaces the mesocycle on a different device, then comes back to the app.
+  await page.route('**/rest/v1/mesocycles*select=is_active*', (route) =>
+    route.fulfill({ json: { is_active: false } }),
+  )
+  await page.evaluate(() => {
+    let state = 'hidden'
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+    document.dispatchEvent(new Event('visibilitychange'))
+    state = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+
   const notice = page.getByRole('region', { name: 'Inactive mesocycle' })
-  await expect(notice).toContainText('Old Meso')
-  await expect(page.getByText('100 × 5')).toBeVisible()
-  await expect(page.getByText('Not logged')).toBeVisible()
+  await expect(notice).toContainText('Test Meso')
   await expect(page.getByPlaceholder('Weight')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Log set' })).toHaveCount(0)
 
   await notice.getByRole('button', { name: 'Go to current workout' }).click()
 
   await expect(page).toHaveURL('/workouts/w2d2')
-  await expect(page.getByPlaceholder('Weight')).toBeVisible()
+  await expect(page.getByPlaceholder('Weight').first()).toBeVisible()
 })

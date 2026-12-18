@@ -222,6 +222,12 @@ async function load({ quiet = false } = {}) {
   firstSetWeightDraft.value = null // cancel any pending cross-fill from before this reload
 
   detail.value = await workouts.fetchWorkoutDetail(route.params.id as string)
+  // A restored browser tab can open the URL of a workout in a mesocycle that the
+  // user ended or replaced. The home page opens the current workout.
+  if (loading.value && detail.value && !detail.value.mesocycleActive) {
+    router.replace({ name: '/' })
+    return
+  }
   if (detail.value) {
     seedDraft(detail.value)
     for (const exercise of detail.value.exercises) {
