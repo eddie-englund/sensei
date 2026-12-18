@@ -240,7 +240,7 @@ importers:
         version: 6.1.1(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0))(vue@3.5.47(typescript@6.0.3))
       '@vitest/eslint-plugin':
         specifier: 1.6.28
-        version: 1.6.28(@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.2.0(@noble/hashes@1.8.0))(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0)))
+        version: 1.6.28(@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0)))
       '@vue/eslint-config-typescript':
         specifier: 14.9.0
         version: 14.9.0(eslint-plugin-vue@10.13.0(@typescript-eslint/parser@8.74.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(vue-eslint-parser@10.5.1(eslint@10.17.0(jiti@2.7.0))))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
@@ -270,7 +270,7 @@ importers:
         version: 2.7.0
       jsdom:
         specifier: 31.2.0
-        version: 31.2.0(@noble/hashes@1.8.0)
+        version: 31.2.0
       npm-run-all2:
         specifier: 9.1.0
         version: 9.1.0
@@ -281,8 +281,8 @@ importers:
         specifier: 1.97.0
         version: 1.97.0
       supabase:
-        specifier: 3.6.0
-        version: 3.6.0
+        specifier: 3.7.0
+        version: 3.7.0
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -294,7 +294,7 @@ importers:
         version: 8.2.1(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0))(vue@3.5.47(typescript@6.0.3))
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.12)(jsdom@31.2.0(@noble/hashes@1.8.0))(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0))
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0))
       vue-eslint-parser:
         specifier: 10.5.1
         version: 10.5.1(eslint@10.17.0(jiti@2.7.0))
@@ -467,12 +467,6 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@ecies/ciphers@0.2.7':
-    resolution: {integrity: sha512-gpl+Ipy9BY+MM9S9MGm9+DpvUIwdIaRDSJuDuV67ByLUxEocz/sLlxyX0keKOC1eFl9H0pAWdtMh1TlWs8J4/Q==}
-    engines: {bun: '>=1', deno: '>=2.7.10', node: '>=16'}
-    peerDependencies:
-      '@noble/ciphers': ^1.1.3
-
   '@eslint-community/eslint-utils@4.10.1':
     resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
@@ -568,18 +562,6 @@ packages:
 
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
-
-  '@noble/ciphers@1.3.0':
-    resolution: {integrity: sha512-2I0gnIVPtfnMw9ee9h1dJG7tp81+8Ob3OJb3Mv37rx5L40/b0i7djjCVvGOVqc9AEIQyvyu1i6ypKdFw8R8gQw==}
-    engines: {node: ^14.21.3 || >=16}
-
-  '@noble/curves@1.9.7':
-    resolution: {integrity: sha512-gbKGcRUYIjA3/zCCNaWDciTMFI0dCkvou3TL8Zmy5Nc7sJ47a0jtOeZoTaMxkuqRo9cRhjOdZJXegxYE5FN/xw==}
-    engines: {node: ^14.21.3 || >=16}
-
-  '@noble/hashes@1.8.0':
-    resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
-    engines: {node: ^14.21.3 || >=16}
 
   '@nodelib/fs.scandir@2.1.5':
     resolution: {integrity: sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g==}
@@ -959,47 +941,47 @@ packages:
     resolution: {integrity: sha512-gORJ9uYl2pmREaLi54wGWeFisPibvbYPEzMrzH1DKbdGBDiDRJ1Us0nVGkwCBQ9xt24ETD5TO+3tjKHaVNd2Gg==}
     engines: {node: '>=22.0.0'}
 
-  '@supabase/cli-darwin-arm64@3.6.0':
-    resolution: {integrity: sha512-LRby/UerxYMIeEo4gJoC92Bef9ed2UujUlRFRKDjyAL4po0+ssb/4n9pkumOCk9x4Tip4paeHR1etSric8EZhQ==}
+  '@supabase/cli-darwin-arm64@3.7.0':
+    resolution: {integrity: sha512-uAwr40Op8kSeyNGWTHjfWJhBQhvTXmMnprSMuXFhUFuanxbp7mOY/Fvd4zvQP8lrBOPOfEUHKrYX/8Yf3GI7Mw==}
     cpu: [arm64]
     os: [darwin]
 
-  '@supabase/cli-darwin-x64@3.6.0':
-    resolution: {integrity: sha512-5f1ZPSHvdxj9iYzzaA7LPj9oLsGZHTQwls1vH6nqOAOcaWL4096iCM0wZfQjo+1iJOL3RJWHx2dI/r1GT9JPlg==}
+  '@supabase/cli-darwin-x64@3.7.0':
+    resolution: {integrity: sha512-vKx5iKVAANmbc5fx6MityVsHd954cMg0RTTgelEuY9u6jSfW2J8AfPL8PK7EcJ7ImmkcSEusUdcjY5JySyhVxg==}
     cpu: [x64]
     os: [darwin]
 
-  '@supabase/cli-linux-arm64-musl@3.6.0':
-    resolution: {integrity: sha512-2bpC4TsreL62L6hIsOw70jaJPSJOlKX7MKqTInhEYDsmPEEmRVsAzgy//C3F8+X77QE1fMrvK9xwo4AgipZSMQ==}
+  '@supabase/cli-linux-arm64-musl@3.7.0':
+    resolution: {integrity: sha512-SNytu6AROjviLFip/j/u7roFRVcwrgOYWPjl/9jyQ/xqZJOD0eshsYZfM4ua5ZE4QMPc+AAb3/hmxmTe2zdz+w==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@supabase/cli-linux-arm64@3.6.0':
-    resolution: {integrity: sha512-KGkesHJkPxr6/zP9+AIefG/nrHGO+gG44vMP8N/yq21K8/eucmNwYv8zWp/LsVCZUAP3qndaD3/SrgmZjFvK2g==}
+  '@supabase/cli-linux-arm64@3.7.0':
+    resolution: {integrity: sha512-REBo5XEveNbu9Z2ZR7Uv5eYrTq5oU2QPOIAlfvnrdld1ZOYH+ncsBiEvtrvvnIgtBJnznzzYa2thc4rJKFyWNQ==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@supabase/cli-linux-x64-musl@3.6.0':
-    resolution: {integrity: sha512-amVh5/eFNuPBzaprpJprjPTQHGfpHKsNcJgycRH+X8O2SoNDISx4f07wLY2mNwF3RILCkLyUwBfN/QeO7hBMow==}
+  '@supabase/cli-linux-x64-musl@3.7.0':
+    resolution: {integrity: sha512-13a67lG59/0+yreBo2+AINbXTnpMiyiV0lPCFH7o1bgN6QkrPkRFFaAmJZGk2gCVgnZ1v7weYhsD3y06Olo5Fw==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@supabase/cli-linux-x64@3.6.0':
-    resolution: {integrity: sha512-/At/BWXOj8WdUu8jISetZDCmds1pjHOO/45sA4pprXRBjxpQ5GEZoAvIVlsyV1P2aXYaql/iQcygc9gEa0drDQ==}
+  '@supabase/cli-linux-x64@3.7.0':
+    resolution: {integrity: sha512-E1TlCcdjqyqdF4PFDQXKrfIat9TG/0/d+D7MYmiZE/AcmbiVr8cA8dTcTyNwMBQ8iZVcc30MqQLPqfqmFPAc/Q==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@supabase/cli-windows-arm64@3.6.0':
-    resolution: {integrity: sha512-GyVs+01UuegA+wNCRP0XAadCY5OXHt/Fbs6Xh5EJB78oiNWQSm76q5dY4idC62BcTdbKBuMyJImQOQbb8bwRxQ==}
+  '@supabase/cli-windows-arm64@3.7.0':
+    resolution: {integrity: sha512-dnA1m5PFvPlckkavkAdXdydHC3Zg9j9IDKki6AeoQsGzWeh8vhnNIwb/yov4w9dIF6ox7WxW+jzPqaRlIi5S/g==}
     cpu: [arm64]
     os: [win32]
 
-  '@supabase/cli-windows-x64@3.6.0':
-    resolution: {integrity: sha512-BrBikpCrO1dChq+nBTVz/wMH1zumfWMbAQ/tZMvyrAAD9WGkkefckI0Bqjpy/WLimy/BfrAKrF5eKp7u2sKAnw==}
+  '@supabase/cli-windows-x64@3.7.0':
+    resolution: {integrity: sha512-HAUJ0l5P071D7HbcqkjDkOiKFqDrclfEA5gXPSEehDgRvB85CVScq6NqsgiAytsU9Tqjx8BZeIMdHP63IepUAQ==}
     cpu: [x64]
     os: [win32]
 
@@ -1734,10 +1716,6 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  eciesjs@0.5.1:
-    resolution: {integrity: sha512-R//x3vBdz/DKK/wyuF9WFzsRK7D1Ak3jRErqIdXI4aF5R9F/KiJaBW7THG/pl1nfRL58cI+Cj6W7T0e0Y9lsCw==}
-    engines: {bun: '>=1', deno: '>=2.7.10', node: '>=16'}
-
   editorconfig@3.0.2:
     resolution: {integrity: sha512-T0ix8GhtxyKVfUFEcvdNDt3YGqlwkFHbD4/5bgFUDgFmxhI/cSRAeJ87/Sz//Cq8Eam6JX/e23RkoFO71P7aAA==}
     engines: {node: '>=20'}
@@ -2027,9 +2005,6 @@ packages:
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
-
-  jose@6.3.0:
-    resolution: {integrity: sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg==}
 
   js-beautify@2.0.3:
     resolution: {integrity: sha512-cyFbh3tkPhknnTD/0bLf0T0yy2ZIbqL05mttzbt4y1Zfr7NxqXQZ62dkBLKs3oHH/lpjmDRAnciJiSUyOy8XwQ==}
@@ -2489,8 +2464,8 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
-  supabase@3.6.0:
-    resolution: {integrity: sha512-xgIqd8Tpvmd3ixT+0nhSy9j5R5NHCC+Jyx8kghoLVhNZIpcJ2djgvVT+y/e3UxqJBl6HMu/BcMSGMXNbC+y07A==}
+  supabase@3.7.0:
+    resolution: {integrity: sha512-ozBS1J5jt6u3y6FnH49hTyXdtZanz/D22bDBBWlnix9MpUM2RHEcgS3xWEMvJYhh8PF5k2LdbJuN/9QqnoQt/g==}
     hasBin: true
 
   tailwindcss@4.3.5:
@@ -3077,10 +3052,6 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@ecies/ciphers@0.2.7(@noble/ciphers@1.3.0)':
-    dependencies:
-      '@noble/ciphers': 1.3.0
-
   '@eslint-community/eslint-utils@4.10.1(eslint@10.17.0(jiti@2.7.0))':
     dependencies:
       eslint: 10.17.0(jiti@2.7.0)
@@ -3111,9 +3082,7 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@exodus/bytes@1.16.0(@noble/hashes@1.8.0)':
-    optionalDependencies:
-      '@noble/hashes': 1.8.0
+  '@exodus/bytes@1.16.0': {}
 
   '@fontsource/big-shoulders-display@5.3.1': {}
 
@@ -3165,14 +3134,6 @@ snapshots:
       keyv: 5.6.0
 
   '@keyv/serialize@1.1.1': {}
-
-  '@noble/ciphers@1.3.0': {}
-
-  '@noble/curves@1.9.7':
-    dependencies:
-      '@noble/hashes': 1.8.0
-
-  '@noble/hashes@1.8.0': {}
 
   '@nodelib/fs.scandir@2.1.5':
     dependencies:
@@ -3366,28 +3327,28 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
-  '@supabase/cli-darwin-arm64@3.6.0':
+  '@supabase/cli-darwin-arm64@3.7.0':
     optional: true
 
-  '@supabase/cli-darwin-x64@3.6.0':
+  '@supabase/cli-darwin-x64@3.7.0':
     optional: true
 
-  '@supabase/cli-linux-arm64-musl@3.6.0':
+  '@supabase/cli-linux-arm64-musl@3.7.0':
     optional: true
 
-  '@supabase/cli-linux-arm64@3.6.0':
+  '@supabase/cli-linux-arm64@3.7.0':
     optional: true
 
-  '@supabase/cli-linux-x64-musl@3.6.0':
+  '@supabase/cli-linux-x64-musl@3.7.0':
     optional: true
 
-  '@supabase/cli-linux-x64@3.6.0':
+  '@supabase/cli-linux-x64@3.7.0':
     optional: true
 
-  '@supabase/cli-windows-arm64@3.6.0':
+  '@supabase/cli-windows-arm64@3.7.0':
     optional: true
 
-  '@supabase/cli-windows-x64@3.6.0':
+  '@supabase/cli-windows-x64@3.7.0':
     optional: true
 
   '@supabase/functions-js@2.120.0':
@@ -3667,7 +3628,7 @@ snapshots:
       vite: 8.4.2(@types/node@26.6.12)(jiti@2.7.0)
       vue: 3.5.47(typescript@6.0.3)
 
-  '@vitest/eslint-plugin@1.6.28(@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.2.0(@noble/hashes@1.8.0))(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0)))':
+  '@vitest/eslint-plugin@1.6.28(@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0)))':
     dependencies:
       '@typescript-eslint/scope-manager': 8.74.0
       '@typescript-eslint/utils': 8.74.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
@@ -3675,7 +3636,7 @@ snapshots:
     optionalDependencies:
       '@typescript-eslint/eslint-plugin': 8.74.0(@typescript-eslint/parser@8.74.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
       typescript: 6.0.3
-      vitest: 5.1.2(@types/node@26.6.12)(jsdom@31.2.0(@noble/hashes@1.8.0))(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0))
+      vitest: 5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0))
     transitivePeerDependencies:
       - '@typescript/native'
       - supports-color
@@ -4104,10 +4065,10 @@ snapshots:
       d3-selection: 3.0.0
       d3-transition: 3.0.2(d3-selection@3.0.0)
 
-  data-urls@8.0.0(@noble/hashes@1.8.0):
+  data-urls@8.0.0:
     dependencies:
       whatwg-mimetype: 5.0.0
-      whatwg-url: 17.3.1(@noble/hashes@1.8.0)
+      whatwg-url: 17.3.1
     transitivePeerDependencies:
       - '@noble/hashes'
 
@@ -4133,13 +4094,6 @@ snapshots:
       robust-predicates: 3.0.3
 
   detect-libc@2.1.2: {}
-
-  eciesjs@0.5.1:
-    dependencies:
-      '@ecies/ciphers': 0.2.7(@noble/ciphers@1.3.0)
-      '@noble/ciphers': 1.3.0
-      '@noble/curves': 1.9.7
-      '@noble/hashes': 1.8.0
 
   editorconfig@3.0.2:
     dependencies:
@@ -4351,9 +4305,9 @@ snapshots:
 
   hookified@2.2.0: {}
 
-  html-encoding-sniffer@7.0.0(@noble/hashes@1.8.0):
+  html-encoding-sniffer@7.0.0:
     dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@1.8.0)
+      '@exodus/bytes': 1.16.0
     transitivePeerDependencies:
       - '@noble/hashes'
 
@@ -4408,8 +4362,6 @@ snapshots:
 
   jiti@2.7.0: {}
 
-  jose@6.3.0: {}
-
   js-beautify@2.0.3:
     dependencies:
       config-chain: 1.1.13
@@ -4422,14 +4374,14 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  jsdom@31.2.0(@noble/hashes@1.8.0):
+  jsdom@31.2.0:
     dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@1.8.0)
+      '@exodus/bytes': 1.16.0
       bcp-47: 3.0.1
       bcp-47-match: 3.0.0
-      data-urls: 8.0.0(@noble/hashes@1.8.0)
+      data-urls: 8.0.0
       decimal.js: 10.6.0
-      html-encoding-sniffer: 7.0.0(@noble/hashes@1.8.0)
+      html-encoding-sniffer: 7.0.0
       is-potential-custom-element-name: 1.0.1
       lru-cache: 11.6.0
       parse5: 8.1.1
@@ -4440,7 +4392,7 @@ snapshots:
       w3c-xmlserializer: 6.0.0
       webidl-conversions: 8.0.1
       whatwg-mimetype: 5.0.0
-      whatwg-url: 17.3.1(@noble/hashes@1.8.0)
+      whatwg-url: 17.3.1
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - '@noble/hashes'
@@ -4843,19 +4795,16 @@ snapshots:
 
   std-env@4.3.0: {}
 
-  supabase@3.6.0:
-    dependencies:
-      eciesjs: 0.5.1
-      jose: 6.3.0
+  supabase@3.7.0:
     optionalDependencies:
-      '@supabase/cli-darwin-arm64': 3.6.0
-      '@supabase/cli-darwin-x64': 3.6.0
-      '@supabase/cli-linux-arm64': 3.6.0
-      '@supabase/cli-linux-arm64-musl': 3.6.0
-      '@supabase/cli-linux-x64': 3.6.0
-      '@supabase/cli-linux-x64-musl': 3.6.0
-      '@supabase/cli-windows-arm64': 3.6.0
-      '@supabase/cli-windows-x64': 3.6.0
+      '@supabase/cli-darwin-arm64': 3.7.0
+      '@supabase/cli-darwin-x64': 3.7.0
+      '@supabase/cli-linux-arm64': 3.7.0
+      '@supabase/cli-linux-arm64-musl': 3.7.0
+      '@supabase/cli-linux-x64': 3.7.0
+      '@supabase/cli-linux-x64-musl': 3.7.0
+      '@supabase/cli-windows-arm64': 3.7.0
+      '@supabase/cli-windows-x64': 3.7.0
 
   tailwindcss@4.3.5: {}
 
@@ -5016,7 +4965,7 @@ snapshots:
       jiti: 2.7.0
       napi-windows-process-start-time: 0.1.0
 
-  vitest@5.1.2(@types/node@26.6.12)(jsdom@31.2.0(@noble/hashes@1.8.0))(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0)):
+  vitest@5.1.2(@types/node@26.6.12)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0))
@@ -5034,7 +4983,7 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.12
-      jsdom: 31.2.0(@noble/hashes@1.8.0)
+      jsdom: 31.2.0
     transitivePeerDependencies:
       - msw
 
@@ -5125,9 +5074,9 @@ snapshots:
 
   whatwg-mimetype@5.0.0: {}
 
-  whatwg-url@17.3.1(@noble/hashes@1.8.0):
+  whatwg-url@17.3.1:
     dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@1.8.0)
+      '@exodus/bytes': 1.16.0
       tr46: 7.0.0
       webidl-conversions: 8.0.1
     transitivePeerDependencies:
