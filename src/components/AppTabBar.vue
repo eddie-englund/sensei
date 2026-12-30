@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AccountSheet from '@/components/AccountSheet.vue'
+import { useVisualViewport } from '@/composables/useVisualViewport'
 import { activeNavSection, type NavSection } from '@/utils/navigation'
 
 const router = useRouter()
@@ -9,6 +10,9 @@ const route = useRoute()
 const accountOpen = ref(false)
 
 const active = computed(() => activeNavSection(route.name))
+
+// Keep the bar on the bottom edge when iOS leaves the layout viewport out of place.
+const { bottomStyle } = useVisualViewport()
 
 const tabs: {
   section: NavSection
@@ -49,6 +53,7 @@ const tabClass =
   <nav
     aria-label="Main"
     class="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-ink/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+    :style="bottomStyle"
   >
     <button
       v-for="tab in tabs"
