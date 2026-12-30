@@ -31,6 +31,7 @@ import { useWorkoutFeedback } from '@/composables/useWorkoutFeedback'
 import { REASON_TEXT } from '@/utils/progression/labels'
 import { DELOAD_CONFIG } from '@/utils/progression/deload'
 import { parseDecimalInput } from '@/utils/number'
+import { matchTargetReps } from '@/utils/myoRepMatch'
 import { buildExerciseBlocks, supersetLetter } from '@/utils/supersets'
 import RepRangeSheet from '@/components/RepRangeSheet.vue'
 import { useRepGuidelinesStore } from '@/stores/repGuidelines'
@@ -175,9 +176,37 @@ function draftKey(exerciseId: string, setNumber: number) {
   return `${exerciseId}:${setNumber}`
 }
 
+/**
+ * The reps that the app wrote into the field of an open match set. A different
+ * value in the field is from the user: the app does not replace it.
+ */
+const autoMatchReps: Record<string, string> = {}
+
+/** Writes the reps of the nearest set before it into each open match set of the exercise. */
+function fillMatchReps(exercise: ExerciseDetail) {
+  if (detail.value?.isDeload) return
+  for (const set of exercise.sets) {
+    if (set.marker !== 'myo_rep_match' || set.completedAt !== null || set.skippedAt !== null) {
+      continue
+    }
+    const target = matchTargetReps(exercise.sets, set.setNumber)
+    const key = draftKey(exercise.id, set.setNumber)
+    const entry = draft[key]
+    if (target === null || !entry) continue
+    // v-model on a number input gives a number once the user types.
+    const current = String(entry.reps)
+    if (current !== '' && current !== autoMatchReps[key]) continue
+    entry.reps = String(target)
+    autoMatchReps[key] = entry.reps
+  }
+}
+
 function seedDraft(loadedDetail: WorkoutDetail) {
   for (const exercise of loadedDetail.exercises) {
     for (const set of exercise.sets) {
+      if (set.marker === 'myo_rep_match' && set.reps === null && set.repsPrefill !== null) {
+        autoMatchReps[draftKey(exercise.id, set.setNumber)] = String(set.repsPrefill)
+      }
       draft[draftKey(exercise.id, set.setNumber)] = {
         weight: (set.weight ?? set.weightPrefill ?? '').toString(),
         reps: (set.reps ?? set.repsPrefill ?? '').toString(),
@@ -414,6 +443,7 @@ async function logSet(exerciseId: string, setNumber: number) {
   set.reps = reps
   set.rir = rir
   set.completedAt = new Date().toISOString()
+  fillMatchReps(exercise)
 
   detail.value.complete = detail.value.exercises.every(isExerciseFullyLogged)
   feedback.onSetResolved(exercise, firstLogged)
@@ -676,6 +706,7 @@ async function onSetMarker(marker: SetMarker | null) {
   if (error) return
 
   set.marker = nextMarker
+  fillMatchReps(target.exercise)
 }
 
 function openNoteSheet(exercise: ExerciseDetail) {

@@ -12,6 +12,7 @@ import {
   pickDeloadReference,
 } from '@/utils/progression/deload'
 import { matchSlotRows, withStartingSets, type SlotRow } from '@/utils/planStructure'
+import { matchTargetReps } from '@/utils/myoRepMatch'
 import type { JointPainRating, MuscleGroup } from '@/utils/progression/types'
 
 type Row = Record<string, unknown>
@@ -629,7 +630,7 @@ export const useWorkoutsStore = defineStore('workouts', () => {
       for (let n = 1; n <= targetSets; n++) setNumbers.add(n)
       for (const n of loggedByNumber.keys()) setNumbers.add(n)
 
-      const sets: SetViewModel[] = Array.from(setNumbers)
+      const builtSets: SetViewModel[] = Array.from(setNumbers)
         .sort((a, b) => a - b)
         .map((setNumber) => {
           const logged = loggedByNumber.get(setNumber)
@@ -668,6 +669,19 @@ export const useWorkoutsStore = defineStore('workouts', () => {
             marker,
           }
         })
+
+      // A match set copies the nearest set before it in this workout. Last
+      // week's reps are only the estimate until that set is logged.
+      const sets = isDeload
+        ? builtSets
+        : builtSets.map((set) =>
+            set.marker === 'myo_rep_match' && set.completedAt === null && set.skippedAt === null
+              ? {
+                  ...set,
+                  repsPrefill: matchTargetReps(builtSets, set.setNumber) ?? set.repsPrefill,
+                }
+              : set,
+          )
 
       const pinnedContent = pinnedByExerciseId.get(exerciseId)
       const weekContent = exercise.exercise_week_notes?.content

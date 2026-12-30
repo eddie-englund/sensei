@@ -671,6 +671,67 @@ describe('workout detail page — remove set', () => {
 })
 
 describe('workout detail page — myo-rep markers', () => {
+  function repsValues(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper']) {
+    return wrapper
+      .findAll('input[placeholder="Reps"]')
+      .map((input) => (input.element as HTMLInputElement).value)
+  }
+
+  async function logFirstSet(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper']) {
+    await wrapper.findAll('input[placeholder="Weight"]')[0]!.setValue('35')
+    await wrapper.findAll('input[placeholder="Reps"]')[0]!.setValue('16')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.attributes('aria-label') === 'Log set')!
+      .trigger('click')
+    await flushPromises()
+  }
+
+  it('fills an open match set with the reps of the set before it when that set is logged', async () => {
+    const detail = detailFor(false)
+    detail.exercises[0]!.sets[1]!.marker = 'myo_rep_match'
+    const { wrapper } = await mountPage(detail)
+
+    expect(repsValues(wrapper)[1]).toBe('')
+    await logFirstSet(wrapper)
+
+    expect(repsValues(wrapper)[1]).toBe('16')
+  })
+
+  it('replaces the estimate from last week, but not reps that the user typed', async () => {
+    const detail = detailFor(false)
+    detail.exercises[0]!.targetSets = 3
+    detail.exercises[0]!.sets.push({ ...detail.exercises[0]!.sets[1]!, setNumber: 3 })
+    detail.exercises[0]!.sets[1]!.marker = 'myo_rep_match'
+    detail.exercises[0]!.sets[1]!.repsPrefill = 14
+    detail.exercises[0]!.sets[2]!.marker = 'myo_rep_match'
+    const { wrapper } = await mountPage(detail)
+
+    expect(repsValues(wrapper)[1]).toBe('14')
+    await wrapper.findAll('input[placeholder="Reps"]')[2]!.setValue('11')
+    await logFirstSet(wrapper)
+
+    expect(repsValues(wrapper)[1]).toBe('16')
+    expect(repsValues(wrapper)[2]).toBe('11')
+  })
+
+  it('fills the reps when the user makes a set a match set after the first set is logged', async () => {
+    const { wrapper } = await mountPage(detailFor(false))
+    await logFirstSet(wrapper)
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Set 2')!
+      .trigger('click')
+    await body
+      .findAll('button')
+      .find((b) => b.text() === 'Myo-rep match')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(repsValues(wrapper)[1]).toBe('16')
+  })
+
   it('sets the Myo-rep marker, shows the M badge, and toggles it off when picked again', async () => {
     const { wrapper, setSetMarkerSpy } = await mountPage(detailFor(false))
 
