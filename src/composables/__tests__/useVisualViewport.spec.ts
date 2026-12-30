@@ -27,7 +27,12 @@ function mountComposable() {
   return { wrapper, result }
 }
 
+function setLayoutHeight(value: number) {
+  Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value })
+}
+
 afterEach(() => {
+  delete (document.documentElement as { clientHeight?: number }).clientHeight
   if (original) Object.defineProperty(window, 'visualViewport', original)
   else delete (window as { visualViewport?: unknown }).visualViewport
 })
@@ -55,5 +60,52 @@ describe('useVisualViewport', () => {
     viewport.dispatchEvent(new Event('scroll'))
     await nextTick()
     expect(result.style.value.top).toBe('60px')
+  })
+
+  it('gives no bottom style in the usual case and when the keyboard is open', async () => {
+    const viewport = new FakeVisualViewport()
+    setViewport(viewport)
+    setLayoutHeight(800)
+    const { result } = mountComposable()
+    expect(result.bottomStyle.value).toEqual({})
+
+    // Keyboard open: the visible area ends above the bottom of the layout viewport.
+    viewport.height = 450
+    viewport.offsetTop = 120
+    viewport.dispatchEvent(new Event('resize'))
+    await nextTick()
+    expect(result.bottomGap.value).toBe(0)
+    expect(result.bottomStyle.value).toEqual({})
+  })
+
+  it('moves a bottom element down when the layout viewport stays above the visible area', async () => {
+    const viewport = new FakeVisualViewport()
+    setViewport(viewport)
+    setLayoutHeight(800)
+    const { result } = mountComposable()
+
+    // The keyboard closed, but iOS did not move the layout viewport back.
+    viewport.offsetTop = 300
+    viewport.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(result.bottomGap.value).toBe(300)
+    expect(result.bottomStyle.value).toEqual({ transform: 'translateY(300px)' })
+
+    viewport.offsetTop = 0
+    viewport.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(result.bottomStyle.value).toEqual({})
+  })
+
+  it('reads the viewport again on focusout, when iOS sends no viewport event', async () => {
+    const viewport = new FakeVisualViewport()
+    setViewport(viewport)
+    setLayoutHeight(800)
+    const { result } = mountComposable()
+
+    viewport.offsetTop = 200
+    window.dispatchEvent(new Event('focusout'))
+    await nextTick()
+    expect(result.bottomGap.value).toBe(200)
   })
 })

@@ -127,4 +127,29 @@ describe('AppTabBar', () => {
     const { wrapper } = await mountTabBar('/exercises')
     expect(tab(wrapper, 'Account').attributes('aria-current')).toBe('page')
   })
+
+  it('moves down to the bottom edge when iOS leaves the layout viewport out of place', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport')
+    const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 })
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport })
+    Object.defineProperty(document.documentElement, 'clientHeight', {
+      configurable: true,
+      value: 800,
+    })
+
+    try {
+      const { wrapper } = await mountTabBar()
+      const nav = wrapper.find('nav')
+      expect(nav.attributes('style')).toBeUndefined()
+
+      viewport.offsetTop = 280
+      viewport.dispatchEvent(new Event('scroll'))
+      await flushPromises()
+      expect(nav.attributes('style')).toContain('translateY(280px)')
+    } finally {
+      delete (document.documentElement as { clientHeight?: number }).clientHeight
+      if (original) Object.defineProperty(window, 'visualViewport', original)
+      else delete (window as { visualViewport?: unknown }).visualViewport
+    }
+  })
 })
