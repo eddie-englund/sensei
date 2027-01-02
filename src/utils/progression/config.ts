@@ -7,8 +7,6 @@ export const PROGRESSION_CONFIG = {
   startRir: 3,
   /** Target reps in reserve in the last week before the deload. */
   endRir: 1,
-  /** Average RIR this far above target holds volume (progress load or reps instead). */
-  rirAboveTargetHold: 1,
   /** RIR this far above target on the reference set suggests more weight. */
   rirAboveTargetWeightBump: 2,
   /** Weight added when the app suggests more weight. */
@@ -23,8 +21,6 @@ export const PROGRESSION_CONFIG = {
   deloadDecreaseStreak: 2,
   /** Each set of an exercise counts this much for its secondary muscle groups. */
   indirectSetWeight: 0.5,
-  /** Maximum sets added by feedback, per muscle group, per week. */
-  maxAddedSetsPerWeek: 1,
 } as const
 
 export interface VolumeLimits {

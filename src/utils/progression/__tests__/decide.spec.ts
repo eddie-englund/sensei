@@ -23,13 +23,13 @@ function state(overrides: Partial<MuscleGroupState> = {}): MuscleGroupState {
     workload: 'too_easy',
     exercises: [exercise()],
     nextWeekVolume: 10,
-    alreadyAddedThisWeek: false,
+    firstWeek: false,
     ...overrides,
   }
 }
 
 describe('decideMuscleGroup: progression', () => {
-  it('adds one set when performance is stagnant, recovery is good and workload is too easy', () => {
+  it('adds one set when recovery is good and the workload is too easy', () => {
     const decision = decideMuscleGroup(state())
     expect(decision.volume).toEqual({ action: 'add_set', rowId: 'row-1', reason: 'progress_ready' })
   })
@@ -38,23 +38,44 @@ describe('decideMuscleGroup: progression', () => {
     expect(decideMuscleGroup(state({ recovery: 'never_sore' })).volume.action).toBe('add_set')
   })
 
-  it.each(['appropriate', null] as const)('does not add a set when workload is %s', (workload) => {
-    expect(decideMuscleGroup(state({ workload })).volume).toMatchObject({
+  it('adds one set when the workload is appropriate', () => {
+    expect(decideMuscleGroup(state({ workload: 'appropriate' })).volume).toMatchObject({
+      action: 'add_set',
+      reason: 'progress_ready',
+    })
+  })
+
+  it('does not add a set when the workload is not answered', () => {
+    expect(decideMuscleGroup(state({ workload: null })).volume).toMatchObject({
       action: 'none',
       reason: 'hold',
     })
   })
 
-  it('does not add a set only because the pump is low and the user never got sore', () => {
+  it('adds a set when the user never got sore, the pump is low and the workload is appropriate', () => {
     const decision = decideMuscleGroup(
-      state({
-        recovery: 'never_sore',
-        pump: 'low',
-        workload: 'appropriate',
-        exercises: [exercise({ trend: 'unknown' })],
-      }),
+      state({ recovery: 'never_sore', pump: 'low', workload: 'appropriate' }),
     )
-    expect(decision.volume.action).toBe('none')
+    expect(decision.volume.action).toBe('add_set')
+  })
+
+  it('does not add a set when recovery was just in time', () => {
+    expect(decideMuscleGroup(state({ recovery: 'just_in_time' })).volume).toMatchObject({
+      action: 'none',
+      reason: 'hold',
+    })
+  })
+
+  it('does not add a set in the first week, so week 2 has the volume of week 1', () => {
+    expect(decideMuscleGroup(state({ firstWeek: true })).volume).toMatchObject({
+      action: 'none',
+      reason: 'first_week',
+    })
+  })
+
+  it('still removes a set for safety in the first week', () => {
+    const decision = decideMuscleGroup(state({ firstWeek: true, recovery: 'still_sore' }))
+    expect(decision.volume.action).toBe('remove_set')
   })
 
   it('holds volume when the pump was amazing', () => {
@@ -64,21 +85,17 @@ describe('decideMuscleGroup: progression', () => {
     })
   })
 
-  it('holds volume when performance improves', () => {
-    const decision = decideMuscleGroup(state({ exercises: [exercise({ trend: 'improving' })] }))
-    expect(decision.volume).toMatchObject({ action: 'none', reason: 'performance_improving' })
-  })
+  it.each(['improving', 'stagnant', 'decreasing', 'unknown'] as const)(
+    'adds a set when performance is %s: the trend is not a condition',
+    (trend) => {
+      const decision = decideMuscleGroup(state({ exercises: [exercise({ trend })] }))
+      expect(decision.volume.action).toBe('add_set')
+    },
+  )
 
-  it('holds volume when RIR is above target, so load or reps progress first', () => {
+  it('adds a set when RIR is above target', () => {
     const decision = decideMuscleGroup(state({ exercises: [exercise({ rirDelta: 1.5 })] }))
-    expect(decision.volume).toMatchObject({ action: 'none', reason: 'rir_above_target' })
-  })
-
-  it('caps added sets at one per muscle group per week', () => {
-    expect(decideMuscleGroup(state({ alreadyAddedThisWeek: true })).volume).toMatchObject({
-      action: 'none',
-      reason: 'weekly_cap',
-    })
+    expect(decision.volume.action).toBe('add_set')
   })
 
   it('does not add past the maximum weekly volume', () => {
@@ -245,11 +262,6 @@ describe('decideMuscleGroup: conflicting and missing feedback', () => {
 
   it('never adds a set when recovery is unknown (first session of the muscle group)', () => {
     expect(decideMuscleGroup(state({ recovery: null })).volume.action).toBe('none')
-  })
-
-  it('never adds a set when performance is unknown', () => {
-    const decision = decideMuscleGroup(state({ exercises: [exercise({ trend: 'unknown' })] }))
-    expect(decision.volume).toMatchObject({ action: 'none', reason: 'hold' })
   })
 
   it('holds when all feedback is missing', () => {

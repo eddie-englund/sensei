@@ -54,7 +54,7 @@ describe('AdjustmentSheet', () => {
     mountSheet()
     const text = body.text()
     expect(text).toContain('Automatic adjustment')
-    expect(text).toContain('Your performance did not improve')
+    expect(text).toContain('You recovered well and the workload was not too much.')
     expect(text).toContain('Recovered early')
     expect(text).toContain('Too easy')
     expect(text).toContain('Not improving')

@@ -3,8 +3,8 @@ import { mockRepGuidelinesApi } from './mockSupabase'
 
 // Stateful fixture for the feedback-loop spec: one biceps exercise (Curl, one
 // set) on day 1 of a five-week mesocycle (week 5 is the deload). Weeks 1 and
-// 2 are logged with the same weight, reps and RIR, so week 3 is the third
-// comparable session: performance is "stagnant" there.
+// 2 are logged with the same weight, reps and RIR. Week 3 is the first week
+// with no results, so feedback there changes week 4 and later.
 export const FEEDBACK_MESOCYCLE_ID = 'meso-fb'
 const EXERCISE_ID = 'ex-curl'
 const WEEK_COUNT = 5
@@ -108,8 +108,9 @@ function nestedRow(week: number) {
     exercise_id: EXERCISE_ID,
     order_index: 0,
     target_sets: feedbackState.targetSets[rowId(week)],
-    exercises: { muscle_group: 'biceps', secondary_muscle_groups: [] },
+    exercises: { name: 'Curl', muscle_group: 'biceps', secondary_muscle_groups: [] },
     mesocycle_workouts: {
+      id: workoutId(week),
       day_number: 1,
       mesocycle_weeks: {
         week_number: week,
@@ -292,6 +293,14 @@ export async function mockFeedbackApi(page: Page) {
   })
 
   await page.route('**/rest/v1/exercise_feedback*', (route) => {
+    if (route.request().method() === 'GET') {
+      const url = new URL(route.request().url())
+      fulfillRows(
+        route,
+        feedbackState.exerciseFeedback.filter((row) => matches(row, url)),
+      )
+      return
+    }
     const body = route.request().postDataJSON() as Row
     feedbackState.exerciseFeedback = feedbackState.exerciseFeedback.filter(
       (row) => row.mesocycle_workout_exercise_id !== body.mesocycle_workout_exercise_id,

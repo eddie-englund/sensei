@@ -48,13 +48,9 @@ export const REASON_TEXT: Record<ReasonCode, string> = {
   excessive_workload: 'You rated the workload as excessive.',
   pushing_it_strained: 'You were pushing it, and your recovery or performance shows strain.',
   pushing_it_hold: 'You were pushing it. The volume stays the same.',
-  rir_above_target:
-    'Your sets were easier than the target RIR. Add weight or reps before you add sets.',
-  performance_improving: 'Your performance improves. The volume stays the same.',
-  progress_ready:
-    'Your performance did not improve, you recovered well, and the workload was too easy.',
+  progress_ready: 'You recovered well and the workload was not too much.',
+  first_week: 'Week 1 sets the baseline. The volume stays the same.',
   pump_amazing: 'The pump was amazing, so the stimulus is sufficient. The volume stays the same.',
-  weekly_cap: 'This muscle group already got one more set this week.',
   at_max_volume: 'This muscle group is at its maximum weekly volume.',
   at_min_volume: 'This muscle group is at its minimum weekly volume.',
   at_min_sets: 'Each exercise already has only one set.',

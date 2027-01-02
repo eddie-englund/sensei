@@ -16,7 +16,7 @@ async function logOnlySet(page: Page, reps: string) {
   await page.getByRole('button', { name: 'Log set' }).click()
 }
 
-test('feedback after a stagnant session adds a set next week, with a reason the user can undo', async ({
+test('feedback with good recovery adds a set next week, with a reason the user can undo', async ({
   page,
 }) => {
   await page.goto(`/workouts/${workoutId(3)}`)
@@ -45,7 +45,9 @@ test('feedback after a stagnant session adds a set next week, with a reason the 
   await page.goto(`/workouts/${workoutId(4)}`)
   await expect(page.getByText('Set 2')).toBeVisible()
   await page.getByRole('button', { name: 'Why +1 set' }).click()
-  await expect(page.getByText('you recovered well, and the workload was too easy')).toBeVisible()
+  await expect(
+    page.getByText('You recovered well and the workload was not too much.'),
+  ).toBeVisible()
 
   await page.getByRole('button', { name: 'Undo: back to 1 set' }).click()
   await expect(page.getByRole('button', { name: 'Why +1 set' })).toBeHidden()
@@ -71,6 +73,51 @@ test('answering the same feedback again does not add a second set', async ({ pag
 
   expect(feedbackState.adjustments).toHaveLength(1)
   expect(feedbackState.targetSets[`${workoutId(4)}-curl`]).toBe(2)
+})
+
+test('an appropriate workload with good recovery adds a set, also when performance improves', async ({
+  page,
+}) => {
+  await page.goto(`/workouts/${workoutId(3)}`)
+  // 12 reps: more than the 10 reps of the weeks before.
+  await logOnlySet(page, '12')
+  await option(page, 'Never got sore').click()
+  await option(page, 'None').click()
+  await option(page, 'Low').click()
+  await option(page, 'Appropriate').click()
+
+  await expect(page.getByText('Curl: 1 → 2 sets')).toBeVisible()
+  expect(feedbackState.targetSets[`${workoutId(4)}-curl`]).toBe(2)
+  expect(feedbackState.targetSets[`${workoutId(5)}-curl`]).toBe(1) // deload week unchanged
+})
+
+test('a mesocycle in progress gets the new rules for the current week, one time', async ({
+  page,
+}) => {
+  // Week 2 was finished with feedback that the old rules did not act on.
+  feedbackState.muscleGroupFeedback.push({
+    mesocycle_workout_id: workoutId(2),
+    muscle_group: 'biceps',
+    recovery: 'never_sore',
+    pump: 'low',
+    workload: 'appropriate',
+  })
+  feedbackState.exerciseFeedback.push({
+    mesocycle_workout_exercise_id: `${workoutId(2)}-curl`,
+    joint_pain: 'none',
+  })
+
+  await page.goto(`/workouts/${workoutId(3)}`)
+  await expect(page.getByText('Set 2')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Why +1 set' })).toBeVisible()
+  expect(feedbackState.targetSets[`${workoutId(3)}-curl`]).toBe(2)
+  expect(feedbackState.targetSets[`${workoutId(4)}-curl`]).toBe(2)
+  expect(feedbackState.targetSets[`${workoutId(5)}-curl`]).toBe(1) // deload week unchanged
+  expect(feedbackState.adjustments).toHaveLength(1)
+
+  await page.reload()
+  await expect(page.getByText('Set 2')).toBeVisible()
+  expect(feedbackState.adjustments).toHaveLength(1)
 })
 
 test('the first session of a muscle group skips the recovery question and changes nothing', async ({

@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
+import { useStorage } from '@vueuse/core'
 import { supabase } from '@/utils/supabase'
 import { decideMuscleGroup, type Decision } from '@/utils/progression/decide'
 import { performanceTrend, scoreSession } from '@/utils/progression/performance'
-import { averageRirDelta } from '@/utils/progression/rir'
+import { averageRirDelta, targetRir } from '@/utils/progression/rir'
 import { weeklyVolume } from '@/utils/progression/volume'
 import type {
   AdjustmentAction,
@@ -83,7 +84,9 @@ interface MesocycleSet {
 
 interface MesocycleRow {
   id: string
+  workoutId: string
   exerciseId: string
+  name: string
   orderIndex: number
   targetSets: number
   dayNumber: number
@@ -95,6 +98,12 @@ interface MesocycleRow {
 }
 
 const UNIQUE_VIOLATION = '23505'
+
+/**
+ * Version of the decision rules. Increase it when the rules change, so each
+ * mesocycle in progress is evaluated again one time (see `reevaluateOnce`).
+ */
+const RULES_VERSION = 2
 
 export function mapAdjustment(row: Row): Adjustment {
   return {
@@ -119,6 +128,14 @@ function isStarted(row: MesocycleRow): boolean {
   return row.sets.some((set) => set.completedAt !== null || set.skippedAt !== null)
 }
 
+/** Each target set of the row is completed or skipped. */
+function isResolved(row: MesocycleRow): boolean {
+  return (
+    row.sets.filter((set) => set.completedAt !== null || set.skippedAt !== null).length >=
+    row.targetSets
+  )
+}
+
 function byPosition(a: MesocycleRow, b: MesocycleRow): number {
   return a.weekNumber - b.weekNumber || a.dayNumber - b.dayNumber || a.orderIndex - b.orderIndex
 }
@@ -129,9 +146,9 @@ async function fetchMesocycleRows(mesocycleId: string): Promise<MesocycleRow[]> 
     .select(
       `
       id, exercise_id, order_index, target_sets,
-      exercises ( muscle_group, secondary_muscle_groups ),
+      exercises ( name, muscle_group, secondary_muscle_groups ),
       mesocycle_workouts!inner (
-        day_number,
+        id, day_number,
         mesocycle_weeks!inner ( week_number, is_deload, mesocycle_id )
       ),
       workout_sets ( set_number, weight, reps, rir, completed_at, skipped_at )
@@ -147,7 +164,9 @@ async function fetchMesocycleRows(mesocycleId: string): Promise<MesocycleRow[]> 
     const exercise = (row.exercises as Row | null) ?? {}
     return {
       id: row.id as string,
+      workoutId: workout.id as string,
       exerciseId: row.exercise_id as string,
+      name: (exercise.name as string | undefined) ?? '',
       orderIndex: row.order_index as number,
       targetSets: row.target_sets as number,
       dayNumber: workout.day_number as number,
@@ -445,26 +464,14 @@ export const useFeedbackStore = defineStore('feedback', () => {
               input.muscleGroup,
             )
 
-      let alreadyAddedThisWeek = false
-      if (nextWeekNumber !== null) {
-        const { data: weekAdds } = await supabase
-          .from('volume_adjustments')
-          .select('id')
-          .eq('mesocycle_id', input.mesocycleId)
-          .eq('muscle_group', input.muscleGroup)
-          .eq('action', 'add_set')
-          .eq('target_week_number', nextWeekNumber)
-          .in('status', ['applied', 'modified'])
-          .neq('source_workout_id', input.workoutId)
-        alreadyAddedThisWeek = Array.isArray(weekAdds) && weekAdds.length > 0
-      }
+      const firstWeek = !rows.some((row) => !row.isDeload && row.weekNumber < input.weekNumber)
 
       const decision = decideMuscleGroup({
         muscleGroup: input.muscleGroup,
         ...input.feedback,
         exercises: exerciseStates,
         nextWeekVolume,
-        alreadyAddedThisWeek,
+        firstWeek,
       })
 
       interface Desired {
@@ -694,7 +701,112 @@ export const useFeedbackStore = defineStore('feedback', () => {
     return { error: null }
   }
 
+  /**
+   * Evaluate again, with the current rules, the sessions that can still change
+   * the next training week: sessions of the last week that has results, when
+   * no session of the week after it has started. The first training week is
+   * not included, because it never adds volume. Returns true if a session was
+   * evaluated.
+   */
+  async function reevaluateCurrentWeek(
+    mesocycleId: string,
+  ): Promise<{ evaluated: boolean; error: Error | null }> {
+    try {
+      const rows = (await fetchMesocycleRows(mesocycleId)).filter((row) => !row.isDeload)
+      const weeks = [...new Set(rows.map((row) => row.weekNumber))].sort((a, b) => a - b)
+      const startedWeeks = weeks.filter((week) =>
+        rows.some((row) => row.weekNumber === week && isStarted(row)),
+      )
+      const currentWeek = startedWeeks[startedWeeks.length - 1]
+      if (currentWeek === undefined || currentWeek === weeks[0]) {
+        return { evaluated: false, error: null }
+      }
+      if (currentWeek === weeks[weeks.length - 1]) return { evaluated: false, error: null }
+
+      const weekRows = rows.filter((row) => row.weekNumber === currentWeek)
+      const workoutIds = [...new Set(weekRows.map((row) => row.workoutId))]
+
+      const { data: groupRows, error: groupError } = await supabase
+        .from('muscle_group_feedback')
+        .select('mesocycle_workout_id, muscle_group, recovery, pump, workload')
+        .in('mesocycle_workout_id', workoutIds)
+      if (groupError) throw groupError
+
+      const { data: painRows, error: painError } = await supabase
+        .from('exercise_feedback')
+        .select('mesocycle_workout_exercise_id, joint_pain')
+        .in(
+          'mesocycle_workout_exercise_id',
+          weekRows.map((row) => row.id),
+        )
+      if (painError) throw painError
+      const jointPainByRowId = new Map(
+        (Array.isArray(painRows) ? (painRows as Row[]) : []).map((row) => [
+          row.mesocycle_workout_exercise_id as string,
+          row.joint_pain as JointPainRating,
+        ]),
+      )
+
+      let evaluated = false
+      for (const group of Array.isArray(groupRows) ? (groupRows as Row[]) : []) {
+        const muscleGroup = group.muscle_group as MuscleGroup
+        const exercises = weekRows
+          .filter(
+            (row) =>
+              row.workoutId === group.mesocycle_workout_id && row.muscleGroup === muscleGroup,
+          )
+          .sort(byPosition)
+        // The session must be finished for this muscle group, as in the feedback sheet.
+        if (exercises.length === 0 || !exercises.every(isResolved)) continue
+
+        const { error } = await evaluateMuscleGroup({
+          mesocycleId,
+          workoutId: group.mesocycle_workout_id as string,
+          weekNumber: currentWeek,
+          dayNumber: exercises[0]!.dayNumber,
+          targetRir: targetRir(currentWeek, weeks.length),
+          muscleGroup,
+          feedback: {
+            recovery: (group.recovery as MuscleGroupFeedback['recovery']) ?? null,
+            pump: (group.pump as MuscleGroupFeedback['pump']) ?? null,
+            workload: (group.workload as MuscleGroupFeedback['workload']) ?? null,
+          },
+          exercises: exercises.map((row) => ({
+            rowId: row.id,
+            exerciseId: row.exerciseId,
+            name: row.name,
+            orderIndex: row.orderIndex,
+            jointPain: jointPainByRowId.get(row.id) ?? null,
+          })),
+        })
+        if (error) throw error
+        evaluated = true
+      }
+      return { evaluated, error: null }
+    } catch (error) {
+      return { evaluated: false, error: toError(error, 'Could not evaluate feedback again.') }
+    }
+  }
+
+  /** Rules version that each mesocycle was last evaluated with, on this device. */
+  const evaluatedRules = useStorage<Record<string, number>>('sensei:progression-rules', {})
+
+  /**
+   * Run `reevaluateCurrentWeek` one time for each mesocycle and rules version.
+   * A failed run is not recorded, so the next call tries again. Returns true
+   * if set counts can be different after the call.
+   */
+  async function reevaluateOnce(mesocycleId: string): Promise<boolean> {
+    if (evaluatedRules.value[mesocycleId] === RULES_VERSION) return false
+    const { evaluated, error } = await reevaluateCurrentWeek(mesocycleId)
+    if (error) return false
+    evaluatedRules.value = { ...evaluatedRules.value, [mesocycleId]: RULES_VERSION }
+    return evaluated
+  }
+
   return {
+    reevaluateCurrentWeek,
+    reevaluateOnce,
     fetchWorkoutFeedback,
     saveMuscleGroupFeedback,
     saveJointPain,
