@@ -257,6 +257,11 @@ async function load({ quiet = false } = {}) {
     router.replace({ name: '/' })
     return
   }
+  // New progression rules: evaluate the current week again, one time for each
+  // mesocycle. The set counts of this workout can change.
+  if (detail.value && (await feedbackStore.reevaluateOnce(detail.value.mesocycleId))) {
+    detail.value = await workouts.fetchWorkoutDetail(route.params.id as string)
+  }
   if (detail.value) {
     seedDraft(detail.value)
     for (const exercise of detail.value.exercises) {

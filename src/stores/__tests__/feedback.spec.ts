@@ -62,10 +62,12 @@ function seed(db: FakeDb, options: { loggedWeeks?: number[] } = {}) {
       order_index: row.order_index,
       target_sets: row.target_sets,
       exercises: {
+        name: row.exercise_id,
         muscle_group: row.muscle_group,
         secondary_muscle_groups: row.secondary_muscle_groups,
       },
       mesocycle_workouts: {
+        id: `workout-w${row.week_number}d${row.day_number}`,
         day_number: row.day_number,
         mesocycle_weeks: {
           week_number: row.week_number,
@@ -154,7 +156,7 @@ describe('evaluateMuscleGroup', () => {
     await store.evaluateMuscleGroup(input())
     await store.evaluateMuscleGroup(
       input({
-        feedback: { recovery: 'recovered_early', pump: 'moderate', workload: 'appropriate' },
+        feedback: { recovery: 'just_in_time', pump: 'moderate', workload: 'too_easy' },
       }),
     )
 
@@ -225,7 +227,7 @@ describe('evaluateMuscleGroup', () => {
     expect(targetSets('w4-hammer')).toBe(2) // no second reduction, no compensation
   })
 
-  it('respects the weekly cap when another session already added a set', async () => {
+  it('adds a set even when another session already added one for the same week', async () => {
     fake.db.tables.volume_adjustments!.push({
       id: 'other',
       mesocycle_id: 'meso-1',
@@ -239,8 +241,25 @@ describe('evaluateMuscleGroup', () => {
     const store = useFeedbackStore()
     const { result } = await store.evaluateMuscleGroup(input())
 
-    expect(result?.decision.volume).toMatchObject({ action: 'none', reason: 'weekly_cap' })
-    expect(targetSets('w4-hammer')).toBe(2)
+    expect(result?.decision.volume).toMatchObject({ action: 'add_set', reason: 'progress_ready' })
+    expect(targetSets('w4-hammer')).toBe(3)
+  })
+
+  it('adds no set from a session in the first week', async () => {
+    const store = useFeedbackStore()
+    const { result } = await store.evaluateMuscleGroup(
+      input({
+        workoutId: 'workout-w1d1',
+        weekNumber: 1,
+        exercises: input().exercises.map((exercise) => ({
+          ...exercise,
+          rowId: exercise.rowId.replace('w3', 'w1'),
+        })),
+      }),
+    )
+
+    expect(result?.decision.volume).toMatchObject({ action: 'none', reason: 'first_week' })
+    expect(targetSets('w2-hammer')).toBe(2)
   })
 
   it('changes nothing when recovery is unknown', async () => {
@@ -251,12 +270,12 @@ describe('evaluateMuscleGroup', () => {
     expect(fake.db.tables.volume_adjustments).toHaveLength(0)
   })
 
-  it('treats sets without RIR as not comparable, so performance stays unknown', async () => {
+  it('treats sets without RIR as not comparable: performance is unknown, the set is still added', async () => {
     for (const set of fake.db.tables.workout_sets!) set.rir = null
     const store = useFeedbackStore()
     const { result } = await store.evaluateMuscleGroup(input())
     expect(result?.decision.groupTrend).toBe('unknown')
-    expect(fake.db.tables.volume_adjustments).toHaveLength(0)
+    expect(result?.decision.volume.action).toBe('add_set')
   })
 
   it('returns an error and leaves the set counts when writing the log fails', async () => {
@@ -477,5 +496,116 @@ describe('fetchWorkoutFeedback', () => {
     expect(feedback.adjustments).toHaveLength(1)
     expect(feedback.adjustments[0]).toMatchObject({ action: 'add_set', newSets: 3 })
     expect(feedback.pendingDeload?.id).toBe('deload')
+  })
+})
+
+describe('reevaluateCurrentWeek', () => {
+  function seedFeedback(workoutId: string, feedback: Row = {}) {
+    fake.db.tables.muscle_group_feedback = [
+      {
+        mesocycle_workout_id: workoutId,
+        muscle_group: 'biceps',
+        recovery: 'never_sore',
+        pump: 'low',
+        workload: 'appropriate',
+        ...feedback,
+      },
+    ]
+    fake.db.tables.exercise_feedback = ['curl', 'hammer'].map((name) => ({
+      mesocycle_workout_exercise_id: `${workoutId.slice(8, 10)}-${name}`,
+      joint_pain: 'none',
+    }))
+  }
+
+  it('applies the current rules to the finished sessions of the current week', async () => {
+    seed(fake.db, { loggedWeeks: [1, 2] })
+    seedFeedback('workout-w2d1')
+    const store = useFeedbackStore()
+    const { evaluated, error } = await store.reevaluateCurrentWeek('meso-1')
+
+    expect(error).toBeNull()
+    expect(evaluated).toBe(true)
+    expect(targetSets('w2-hammer')).toBe(2)
+    expect(targetSets('w3-hammer')).toBe(3)
+    expect(targetSets('w4-hammer')).toBe(3)
+    expect(targetSets('w5-hammer')).toBe(2) // deload week unchanged
+    expect(fake.db.tables.volume_adjustments![0]).toMatchObject({
+      source_workout_id: 'workout-w2d1',
+      action: 'add_set',
+      target_week_number: 3,
+    })
+  })
+
+  it('changes nothing when it runs a second time', async () => {
+    seed(fake.db, { loggedWeeks: [1, 2] })
+    seedFeedback('workout-w2d1')
+    const store = useFeedbackStore()
+    await store.reevaluateCurrentWeek('meso-1')
+    await store.reevaluateCurrentWeek('meso-1')
+
+    expect(targetSets('w3-hammer')).toBe(3)
+    expect(fake.db.tables.volume_adjustments).toHaveLength(1)
+  })
+
+  it('does not evaluate a session of the first week', async () => {
+    seed(fake.db, { loggedWeeks: [1] })
+    seedFeedback('workout-w1d1')
+    const store = useFeedbackStore()
+    const { evaluated } = await store.reevaluateCurrentWeek('meso-1')
+
+    expect(evaluated).toBe(false)
+    expect(targetSets('w2-hammer')).toBe(2)
+  })
+
+  it('does not evaluate a session that is not finished', async () => {
+    seed(fake.db, { loggedWeeks: [1, 2] })
+    seedFeedback('workout-w2d1')
+    fake.db.tables.workout_sets = fake.db.tables.workout_sets!.filter(
+      (set) => !(set.mesocycle_workout_exercise_id === 'w2-hammer' && set.set_number === 2),
+    )
+    const store = useFeedbackStore()
+    const { evaluated } = await store.reevaluateCurrentWeek('meso-1')
+
+    expect(evaluated).toBe(false)
+    expect(targetSets('w3-hammer')).toBe(2)
+  })
+
+  it('does not put back a set that the user rejected', async () => {
+    seed(fake.db, { loggedWeeks: [1, 2] })
+    seedFeedback('workout-w2d1')
+    fake.db.tables.volume_adjustments!.push({
+      id: 'rejected',
+      mesocycle_id: 'meso-1',
+      source_workout_id: 'workout-w2d1',
+      dedupe_key: 'group:biceps:add_set',
+      muscle_group: 'biceps',
+      action: 'add_set',
+      source_exercise_row_id: 'w2-hammer',
+      target_exercise_row_id: 'w3-hammer',
+      target_week_number: 3,
+      previous_sets: 2,
+      new_sets: 3,
+      status: 'rejected',
+    })
+    const store = useFeedbackStore()
+    await store.reevaluateCurrentWeek('meso-1')
+
+    expect(targetSets('w3-hammer')).toBe(2)
+  })
+})
+
+describe('reevaluateOnce', () => {
+  it('evaluates a mesocycle one time for each rules version', async () => {
+    localStorage.clear()
+    seed(fake.db, { loggedWeeks: [1, 2] })
+    fake.db.tables.muscle_group_feedback = []
+    fake.db.tables.exercise_feedback = []
+    const store = useFeedbackStore()
+    await store.reevaluateOnce('meso-1')
+    const callsAfterFirst = fake.db.calls.length
+    const again = await store.reevaluateOnce('meso-1')
+
+    expect(again).toBe(false)
+    expect(fake.db.calls).toHaveLength(callsAfterFirst)
   })
 })

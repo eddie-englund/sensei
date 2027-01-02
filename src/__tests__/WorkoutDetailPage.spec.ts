@@ -174,6 +174,7 @@ async function mountPage(
   const setSetMarkerSpy = vi.spyOn(workouts, 'setSetMarker').mockResolvedValue({ error: null })
 
   const feedback = useFeedbackStore(pinia)
+  vi.spyOn(feedback, 'reevaluateOnce').mockResolvedValue(false)
   vi.spyOn(feedback, 'fetchWorkoutFeedback').mockResolvedValue({
     muscleGroups: {},
     previousMuscleGroups: [],
@@ -1078,7 +1079,7 @@ describe('workout detail page — feedback loop', () => {
     const badge = wrapper.find('button[aria-label="Why +1 set"]')
     expect(badge.text()).toBe('+1 set')
     await badge.trigger('click')
-    expect(body.text()).toContain('Your performance did not improve')
+    expect(body.text()).toContain('You recovered well and the workload was not too much.')
 
     await body
       .findAll('button')

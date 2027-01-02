@@ -20,8 +20,8 @@ export interface MuscleGroupState extends MuscleGroupFeedback {
   exercises: ExerciseState[]
   /** Weekly volume of the next training week, null if there is no later training week. */
   nextWeekVolume: number | null
-  /** Feedback from another session already added a set to this muscle group next week. */
-  alreadyAddedThisWeek: boolean
+  /** The session is in the first training week, which sets the baseline. */
+  firstWeek: boolean
 }
 
 export interface ExerciseDecision {
@@ -46,12 +46,12 @@ export interface Decision {
 }
 
 interface DecideConfig {
-  rirAboveTargetHold: number
   deloadDecreaseStreak: number
   limits?: VolumeLimits
 }
 
 const GOOD_RECOVERY = new Set(['never_sore', 'recovered_early'])
+const MANAGEABLE_WORKLOAD = new Set(['too_easy', 'appropriate'])
 
 function none(reason: ReasonCode): VolumeDecision {
   return { action: 'none', rowId: null, reason }
@@ -73,18 +73,12 @@ function pickForRemove(exercises: ExerciseState[]): ExerciseState | null {
   return candidates[0] ?? null
 }
 
-function averageRirDelta(exercises: ExerciseState[]): number | null {
-  const known = exercises
-    .map((exercise) => exercise.rirDelta)
-    .filter((delta): delta is number => delta !== null)
-  if (known.length === 0) return null
-  return known.reduce((sum, delta) => sum + delta, 0) / known.length
-}
-
 /**
  * Decide the volume change for one muscle group after a session. Rules are
  * evaluated in order: safety rules (joint pain, soreness, workload) first,
- * then progression rules. A rule that needs an unknown value does not match.
+ * then the progression rule. Volume goes up each week while the feedback
+ * shows that the user can manage it: performance is not a condition. A rule
+ * that needs an unknown value does not match.
  */
 export function decideMuscleGroup(
   state: MuscleGroupState,
@@ -150,33 +144,25 @@ export function decideMuscleGroup(
     return result(strained ? remove('pushing_it_strained', true) : none('pushing_it_hold'))
   }
 
-  // 5. RIR above target: progress load or reps before volume.
-  const rirDelta = averageRirDelta(state.exercises)
-  if (rirDelta !== null && rirDelta >= config.rirAboveTargetHold) {
-    return result(none('rir_above_target'))
-  }
-
-  // 6. Performance improves: the current volume works.
-  if (groupTrend === 'improving') return result(none('performance_improving'))
-
-  // 7. Stagnant, good recovery, too easy: add one set to a pain-free exercise.
+  // 5. Good recovery and a manageable workload: add one set to a pain-free exercise.
   if (
-    groupTrend === 'stagnant' &&
     state.recovery !== null &&
     GOOD_RECOVERY.has(state.recovery) &&
-    state.workload === 'too_easy'
+    state.workload !== null &&
+    MANAGEABLE_WORKLOAD.has(state.workload)
   ) {
     // No compensation: a set removed for joint pain is not added back elsewhere.
     if (painRemovedSet) return result(none('joint_pain_a_lot'))
+    // The first week sets the baseline: the second week has the same volume.
+    if (state.firstWeek) return result(none('first_week'))
     // Pump is secondary: an amazing pump says the stimulus is already there.
     if (state.pump === 'amazing') return result(none('pump_amazing'))
-    if (state.alreadyAddedThisWeek) return result(none('weekly_cap'))
     if (state.nextWeekVolume + 1 > limits.max) return result(none('at_max_volume'))
     const target = pickForAdd(state.exercises)
     if (!target) return result(none('no_pain_free_exercise'))
     return result({ action: 'add_set', rowId: target.rowId, reason: 'progress_ready' })
   }
 
-  // 8. All other cases, unknown values included: maintain.
+  // 6. All other cases, unknown values included: maintain.
   return result(none('hold'))
 }
